@@ -22,7 +22,7 @@ function buildUserInfo(user, member, guild) {
       { name: '📥 Joined this server', value: joined ? '<t:' + joined + ':F>\n<t:' + joined + ':R>' : 'Not a member', inline: true },
       { name: '🏷️ Server nickname', value: member?.nickname || 'No nickname set', inline: true },
       { name: '🎭 Highest role', value: member?.roles.highest?.toString() || 'None', inline: true },
-      { name: '📚 Roles (' + roles.size + ')', value: roleText.slice(0, 1000) || 'No extra roles' },
+      { name: '📚 Roles (' + (roles.size ?? roles.length) + ')', value: roleText.slice(0, 1000) || 'No extra roles' },
       { name: '🔐 Key permissions', value: permissions || 'No special permissions' },
       { name: '⏳ Timeout', value: member?.communicationDisabledUntilTimestamp ? '<t:' + Math.floor(member.communicationDisabledUntilTimestamp / 1000) + ':R>' : 'Not timed out', inline: true },
       { name: '🚀 Server boost', value: member?.premiumSinceTimestamp ? '<t:' + Math.floor(member.premiumSinceTimestamp / 1000) + ':R>' : 'Not boosting', inline: true },

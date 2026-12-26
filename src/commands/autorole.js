@@ -1,31 +1,26 @@
-import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, RoleSelectMenuBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
-
-export const data = new SlashCommandBuilder()
-  .setName('autorole')
-  .setDescription('Configure the role VANTA gives new members.')
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-  .addRoleOption(option => option.setName('role').setDescription('Role to give new members'))
-  .addBooleanOption(option => option.setName('disable').setDescription('Disable automatic roles'));
-
+export const data = new SlashCommandBuilder().setName('autorole').setDescription('Open the automatic-role settings panel.').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
+function panel(guild) {
+  const current = getGuildSettings(guild.id).autoroleRoleId;
+  return new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Automatic role').setDescription('Choose the role VANTA should assign to new members.\n\nCurrent role: ' + (current ? '<@&' + current + '>' : 'Disabled') + '\nThe bot must have Manage Roles and its highest role must be above the selected role.');
+}
 export async function execute(interaction) {
-  const role = interaction.options.getRole('role');
-  const disable = interaction.options.getBoolean('disable') ?? false;
-  if (role && disable) return interaction.reply({ content: 'Choose a role or disable autorole, not both.', ephemeral: true });
-  if (role) {
-    const botMember = interaction.guild.members.me;
-    const botTop = botMember?.roles.highest;
-    if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) return interaction.reply({ content: 'I need the Manage Roles permission to assign an automatic role.', ephemeral: true });
-    if (role.id === interaction.guildId || role.managed || !botTop || role.position >= botTop.position) {
-      return interaction.reply({ content: 'Choose a normal role below VANTA’s highest role.', ephemeral: true });
-    }
-    await updateGuildSettings(interaction.guildId, { autoroleRoleId: role.id });
-    return interaction.reply({ content: 'New members will receive ' + role + '.', ephemeral: true });
-  }
-  if (disable) {
+  const row = new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId('vanta:autorole:role').setPlaceholder('Choose a role for new members').setMinValues(1).setMaxValues(1));
+  const buttons = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vanta:autorole:disable').setLabel('Disable autorole').setStyle(ButtonStyle.Danger));
+  await interaction.reply({ embeds: [panel(interaction.guild)], components: [row, buttons], ephemeral: true });
+}
+export async function handleComponent(interaction) {
+  if (interaction.isButton()) {
     await updateGuildSettings(interaction.guildId, { autoroleRoleId: null });
-    return interaction.reply({ content: 'Automatic roles have been disabled.', ephemeral: true });
+    return interaction.update({ content: 'Automatic roles have been disabled.', embeds: [], components: [] });
   }
-  const current = getGuildSettings(interaction.guildId).autoroleRoleId;
-  return interaction.reply({ content: current ? 'Current autorole: <@&' + current + '>.' : 'Autorole is not configured. Use /autorole role to set one.', ephemeral: true });
+  const roleId = interaction.values[0];
+  const role = await interaction.guild.roles.fetch(roleId).catch(() => null);
+  const botMember = interaction.guild.members.me;
+  if (!role || !botMember?.permissions.has(PermissionFlagsBits.ManageRoles) || role.id === interaction.guildId || role.managed || role.position >= botMember.roles.highest.position) {
+    return interaction.reply({ content: 'Choose a normal role below VANTA’s highest role. VANTA also needs Manage Roles.', ephemeral: true });
+  }
+  await updateGuildSettings(interaction.guildId, { autoroleRoleId: role.id });
+  await interaction.update({ content: '✅ New members will receive ' + role + '.', embeds: [], components: [] });
 }

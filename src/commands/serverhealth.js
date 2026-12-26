@@ -6,7 +6,7 @@ export async function execute(i){
  if(!i.guild)return i.reply({content:'Use this command inside a server.',ephemeral:true});
  await i.deferReply({ephemeral:true});
  const g=i.guild,s=getGuildSettings(g.id),a=auditGuild(g,s),me=g.members.me;
- const checks=[['Manage Channels',PermissionFlagsBits.ManageChannels],['Manage Roles',PermissionFlagsBits.ManageRoles],['View Channels',PermissionFlagsBits.ViewChannel],['Send Messages',PermissionFlagsBits.SendMessages],['Read Message History',PermissionFlagsBits.ReadMessageHistory]];
+ const checks=[['Manage Channels',PermissionFlagsBits.ManageChannels],['Manage Roles',PermissionFlagsBits.ManageRoles],['Move Members',PermissionFlagsBits.MoveMembers],['View Channels',PermissionFlagsBits.ViewChannel],['Send Messages',PermissionFlagsBits.SendMessages],['Read Message History',PermissionFlagsBits.ReadMessageHistory]];
  const missing=checks.filter(([,p])=>!me?.permissions.has(p)).map(([n])=>n),warnings=[...a.warnings,...missing.map(n=>'VANTA is missing '+n+'.')];
  if(!s.logChannelId)warnings.push('No log channel is configured.');
  if(!s.staffRoleId)warnings.push('No staff role is configured for private channel templates.');

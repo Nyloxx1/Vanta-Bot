@@ -1,13 +1,18 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const file = new URL('../../data/store.json', import.meta.url);
+const file = fileURLToPath(new URL('../../data/store.json', import.meta.url));
+const temp = fileURLToPath(new URL('../../data/store.tmp', import.meta.url));
 let state = { warnings: {}, cases: [] };
 let writeQueue = Promise.resolve();
 
 export async function loadStore() {
+  await mkdir(dirname(file), { recursive: true });
   try {
     state = JSON.parse(await readFile(file, 'utf8'));
+    state.warnings ??= {};
+    state.cases ??= [];
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     await saveStore();
@@ -32,12 +37,10 @@ export function getCases(guildId, userId) {
   return state.cases.filter((item) => item.guildId === guildId && (!userId || item.userId === userId));
 }
 async function saveStore() {
-  const target = new URL(file);
-  await mkdir(dirname(target.pathname), { recursive: true });
-  const temp = new URL('../../data/store.tmp', import.meta.url);
   writeQueue = writeQueue.then(async () => {
+    await mkdir(dirname(file), { recursive: true });
     await writeFile(temp, JSON.stringify(state, null, 2), 'utf8');
-    await rename(temp, target);
+    await rename(temp, file);
   });
   return writeQueue;
 }

@@ -129,7 +129,7 @@ client.on(Events.MessageCreate, async (message) => {
     const typed = typoInput[1].toLowerCase();
     if (!client.commands.has(typed)) {
       const suggestions = [...client.commands.keys()].map(name => ({ name, score: commandSimilarity(typed, name) })).filter(x => x.score >= 0.45).sort((a,b) => b.score-a.score).slice(0,3);
-      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use \`/vanta\` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
+      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use `/vanta` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
     }
   }
   const settings = getGuildSettings(message.guild.id).automod;
@@ -140,7 +140,7 @@ client.on(Events.MessageCreate, async (message) => {
     if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
     if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
     if (!reason && settings.blockedWords.some((word) => matchesBlockedWord(content, word))) reason = 'Filtered word';
-    const key = \`\${message.guild.id}:\${message.author.id}\`;
+    const key = `${message.guild.id}:${message.author.id}`;
     const now = Date.now();
     const previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
     previous.push(now);
@@ -152,7 +152,7 @@ client.on(Events.MessageCreate, async (message) => {
     if (reason) {
       await message.delete().catch(() => null);
       await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
-      await sendLog(message.guild, { content: \`🛡️ **Automod action**\nMember: <@\${message.author.id}>\nReason: \${reason}\nChannel: <#\${message.channel.id}>\` });
+      await sendLog(message.guild, { content: `🛡️ **Automod action**\nMember: <@${message.author.id}>\nReason: ${reason}\nChannel: <#${message.channel.id}>` });
       return;
     }
   }

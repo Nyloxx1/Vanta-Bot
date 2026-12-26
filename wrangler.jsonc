@@ -12,7 +12,7 @@
     {
       "binding": "VANTA_DB",
       "database_name": "vanta-bot",
-      "database_id": "941457cb-4c72-4e73-9992-cf9ca5cfaba7",
+      "database_id": "b0ab94aa-1fbc-4d2c-8ccd-551f707ffbc4",
       "migrations_dir": "cloudflare/migrations"
     }
   ],

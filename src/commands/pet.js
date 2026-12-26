@@ -1,4 +1,4 @@
 import {SlashCommandBuilder,EmbedBuilder} from 'discord.js';
-import {getAccount} from '../lib/store.js';
+import {getAccount,setPet} from '../lib/store.js';
 export const data=new SlashCommandBuilder().setName('pet').setDescription('Adopt or view your VANTA companion').addStringOption(o=>o.setName('adopt').setDescription('Choose a companion').addChoices({name:'Byte the Fox',value:'Byte the Fox'},{name:'Pip the Cat',value:'Pip the Cat'},{name:'Moss the Slime',value:'Moss the Slime'},{name:'Scout the Owl',value:'Scout the Owl'}));
-export async function execute(i){const a=getAccount(i.guildId,i.user.id),choice=i.options.getString('adopt');if(choice)a.pet=choice;await i.reply({embeds:[new EmbedBuilder().setColor(0x8b5cf6).setTitle('🐾 Your VANTA companion').setDescription(a.pet?'Your companion is **'+a.pet+'**.':'You have not adopted a companion yet. Use /pet adopt to choose one!')]});}
+export async function execute(i){const a=getAccount(i.guildId,i.user.id),choice=i.options.getString('adopt');if(choice){await setPet(i.guildId,i.user.id,choice);a.pet=choice;}await i.reply({embeds:[new EmbedBuilder().setColor(0x8b5cf6).setTitle('🐾 Your VANTA companion').setDescription(a.pet?'Your companion is **'+a.pet+'**.':'You have not adopted a companion yet. Use /pet adopt to choose one!')]});}

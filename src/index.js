@@ -255,7 +255,8 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
         await room.delete('Could not move room owner').catch(() => null);
         throw moveError;
       }
-      await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: [...new Set([...(settings.tempVoiceChannelIds || []), room.id])] });
+      const latest = getGuildSettings(member.guild.id);
+      await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: [...new Set([...(latest.tempVoiceChannelIds || []), room.id])] });
     } catch (error) {
       logger.warn('Could not create temporary voice room', { guildId: member.guild.id, userId: member.id, error: error.message });
     }
@@ -263,7 +264,8 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const oldChannel = oldState.channel;
   if (oldChannel && (settings.tempVoiceChannelIds || []).includes(oldChannel.id) && oldChannel.members.size === 0) {
     await oldChannel.delete('VANTA temporary voice room is empty').catch(() => null);
-    await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: (settings.tempVoiceChannelIds || []).filter(id => id !== oldChannel.id) });
+    const latest = getGuildSettings(member.guild.id);
+    await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: (latest.tempVoiceChannelIds || []).filter(id => id !== oldChannel.id) });
   }
 });
 

@@ -42,7 +42,7 @@ async function loadCommands() {
 }
 function matchesBlockedWord(content, word) {
   if (word.includes(' ')) return content.includes(word);
-  return content.split(/[^\\p{L}\\p{N}_]+/u).includes(word);
+  return content.split(/[^\p{L}\p{N}_]+/u).includes(word);
 }
 function commandSimilarity(a,b) {
   const row=Array.from({length:b.length+1},(_,i)=>i);
@@ -129,15 +129,18 @@ client.on(Events.MessageCreate, async (message) => {
     const typed = typoInput[1].toLowerCase();
     if (!client.commands.has(typed)) {
       const suggestions = [...client.commands.keys()].map(name => ({ name, score: commandSimilarity(typed, name) })).filter(x => x.score >= 0.45).sort((a,b) => b.score-a.score).slice(0,3);
-      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mea  const settings = getGuildSettings(message.guild.id).automod;
+      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use \`/vanta\` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
+    }
+  }
+  const settings = getGuildSettings(message.guild.id).automod;
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
   if (settings.enabled && !canBypassAutomod) {
     const content = message.content.toLowerCase();
     let reason = null;
-    if (settings.blockInvites && /(?:https?:\\/\\/)?(?:www\\.)?(?:discord\\.gg|discord(?:app)?\\.com\\/invite)\\/[\\w-]+/i.test(message.content)) reason = 'Discord invite link';
+    if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
     if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
     if (!reason && settings.blockedWords.some((word) => matchesBlockedWord(content, word))) reason = 'Filtered word';
-    const key = `${message.guild.id}:${message.author.id}`;
+    const key = \`\${message.guild.id}:\${message.author.id}\`;
     const now = Date.now();
     const previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
     previous.push(now);
@@ -149,7 +152,7 @@ client.on(Events.MessageCreate, async (message) => {
     if (reason) {
       await message.delete().catch(() => null);
       await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
-      await sendLog(message.guild, { content: `🛡️ **Automod action**\\nMember: <@${message.author.id}>\\nReason: ${reason}\\nChannel: <#${message.channel.id}>` });
+      await sendLog(message.guild, { content: \`🛡️ **Automod action**\nMember: <@\${message.author.id}>\nReason: \${reason}\nChannel: <#\${message.channel.id}>\` });
       return;
     }
   }
@@ -162,8 +165,7 @@ client.on(Events.MessageCreate, async (message) => {
   if (xpCooldown.size > 20000) {
     const now = Date.now();
     for (const [entry, timestamp] of xpCooldown) if (now - timestamp > 3600000) xpCooldown.delete(entry);
-  }g() });
-  await sendLog(message.guild, { content: `🛡️ **Automod action**\nMember: <@${message.author.id}>\nReason: ${reason}\nChannel: <#${message.channel.id}>` });
+  }
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {

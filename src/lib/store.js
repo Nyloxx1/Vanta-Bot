@@ -13,13 +13,15 @@ export async function clearWarnings(g,u){const k=g+':'+u,n=state.warnings[k]?.le
 export async function addCase(e){state.cases.push(e);await saveStore();}
 export function getCases(g,u){return state.cases.filter(x=>x.guildId===g&&(!u||x.userId===u));}
 export function getGuildSettings(g){
- const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,autoroleRoleId:null,birthdayChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
+ const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},leveling:{minXp:15,maxXp:25,cooldownSeconds:60,rewards:[]},raidProtection:{enabled:true,threshold:8,windowSeconds:20,minimumAccountAgeHours:24},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,autoroleRoleId:null,birthdayChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,memberRoleId:null,staffRoleId:null,tempVoiceJoinChannelId:null,tempVoiceCategoryId:null,tempVoicePrefix:'➕・',tempVoiceChannelIds:[],pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
  const existing=state.settings[g]??{};
- state.settings[g]={...defaults,...existing,automod:{...defaults.automod,...(existing.automod??{})}};
+ state.settings[g]={...defaults,...existing,automod:{...defaults.automod,...(existing.automod??{})},leveling:{...defaults.leveling,...(existing.leveling??{})},raidProtection:{...defaults.raidProtection,...(existing.raidProtection??{})}};
+ if(!Array.isArray(state.settings[g].leveling.rewards))state.settings[g].leveling.rewards=[];
+ if(!Array.isArray(state.settings[g].tempVoiceChannelIds))state.settings[g].tempVoiceChannelIds=[];
  if(!Array.isArray(state.settings[g].automod.blockedWords))state.settings[g].automod.blockedWords=[];
  return state.settings[g];
 }
-export async function updateGuildSettings(g,p){const c=getGuildSettings(g);state.settings[g]={...c,...p,automod:{...c.automod,...(p.automod??{})}};await saveStore();return state.settings[g];}
+export async function updateGuildSettings(g,p){const c=getGuildSettings(g);state.settings[g]={...c,...p,automod:{...c.automod,...(p.automod??{})},leveling:{...c.leveling,...(p.leveling??{})},raidProtection:{...c.raidProtection,...(p.raidProtection??{})}};await saveStore();return state.settings[g];}
 function account(g,u){const k=g+':'+u;state.economy[k]??={coins:100,inventory:{},lastDaily:0,lastWork:0,pet:null};return state.economy[k];}
 export function getAccount(g,u){return account(g,u);}
 export async function changeCoins(g,u,n){const a=account(g,u);if(!Number.isSafeInteger(n)||a.coins+n<0)throw new Error('Insufficient funds or invalid amount.');a.coins+=n;await saveStore();return a.coins;}

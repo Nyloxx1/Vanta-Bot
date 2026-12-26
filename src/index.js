@@ -20,13 +20,24 @@ const raidAlertCooldown = new Map();
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
   for (const file of files) {
-    const command = await import(new URL(`./commands/${file}`, import.meta.url));
-    if (!command.data?.name || typeof command.execute !== 'function') {
-      logger.warn('Skipping invalid command module', { file });
-      continue;
+    try {
+      const command = await import(new URL(`./commands/${file}`, import.meta.url));
+      if (!command.data?.name || typeof command.execute !== 'function') {
+        logger.warn('Skipping invalid command module', { file });
+        continue;
+      }
+      if (client.commands.has(command.data.name)) {
+        logger.warn('Skipping duplicate command name', { file, name: command.data.name });
+        continue;
+      }
+      client.commands.set(command.data.name, command);
+      logger.info('Loaded command', { name: command.data.name });
+    } catch (error) {
+      logger.error('Could not load command module; continuing with other commands', {
+        file,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
-    client.commands.set(command.data.name, command);
-    logger.info('Loaded command', { name: command.data.name });
   }
 }
 function commandSimilarity(a,b) {

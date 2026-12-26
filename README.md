@@ -33,7 +33,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 `/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`
 
 ## Automod
-Use `/automod` to enable/disable filtering, block Discord invite links, and set a mention limit. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
+Use `/automod` to enable/disable filtering, block Discord invite links, and configure mention and message-spam limits. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
 
 ## Logging and welcome messages
 Use `/setlogs` to choose the channel for deleted/edited message and member join/leave logs, plus automod actions. Use `/setwelcome` to configure a welcome channel and message. Supported placeholders are `{user}`, `{server}`, and `{count}`. Use `/autorole role` to give new members a role automatically. Use `/setbirthdays` to choose a birthday announcement channel; members can save their month and day with `/birthday`.

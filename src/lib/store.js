@@ -29,7 +29,7 @@ export async function addWarning(entry) {
   await saveStore();
   return state.warnings[key].length;
 }
-export async function addCase(entry) {
+export async function clearWarnings(guildId, userId) {\n  const key = `${guildId}:${userId}`;\n  const count = state.warnings[key]?.length ?? 0;\n  delete state.warnings[key];\n  await saveStore();\n  return count;\n}\nexport async function addCase(entry) {
   state.cases.push(entry);
   await saveStore();
 }

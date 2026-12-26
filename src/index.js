@@ -79,8 +79,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (role.position >= interaction.guild.members.me.roles.highest.position) return interaction.reply({ content: 'I cannot assign the role. Ask an administrator to move my role above it.', ephemeral: true });
     try {
       await member.roles.add(role, 'Passed VANTA arithmetic verification');
-      if (settings.unverifiedRoleId && member.roles.cache.has(settings.unverifiedRoleId)) await member.roles.remove(settings.unverifiedRoleId, 'Member passed VANTA verification');
-      await interaction.reply({ content: '✅ Verification passed! You have been given **' + role.name + '**.', ephemeral: true });
+      if (settings.unverifiedRoleId && member.roles.cache.has(settings.unverifiedRoleId)) {
+        await member.roles.remove(settings.unverifiedRoleId, 'Member passed VANTA verification').catch(error => logger.warn('Could not remove Not Verified role after successful verification', { guildId: interaction.guildId, userId: interaction.user.id, error: error.message }));
+      }
+      await interaction.reply({ content: '✅ Verification passed! You have been given **' + role.name + '**. If your access does not update, please contact a moderator.', ephemeral: true });
     } catch (error) {
       logger.warn('Verification role assignment failed', { guildId: interaction.guildId, userId: interaction.user.id, error: error.message });
       await interaction.reply({ content: 'I could not give you the verification role. Check my **Manage Roles** permission and role position.', ephemeral: true });

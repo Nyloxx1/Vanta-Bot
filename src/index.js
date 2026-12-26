@@ -58,12 +58,13 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if ((interaction.isButton() || interaction.isUserSelectMenu()) && interaction.customId.startsWith('vanta:')) {
+  if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
     const componentCommand = client.commands.get(commandName);
-    if (componentCommand?.handleComponent) {
+    const handler = interaction.isModalSubmit() ? componentCommand?.handleModalSubmit : componentCommand?.handleComponent;
+    if (handler) {
       try {
-        await componentCommand.handleComponent(interaction, client);
+        await handler(interaction, client);
       } catch (error) {
         logger.error('Component interaction failed', { command: commandName, error: error instanceof Error ? error.message : String(error) });
         const response = { content: 'That interaction could not be completed. Please run the command again.', ephemeral: true };

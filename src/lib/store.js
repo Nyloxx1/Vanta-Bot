@@ -3,17 +3,17 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const file=fileURLToPath(new URL('../../data/store.json',import.meta.url));
 const temp=fileURLToPath(new URL('../../data/store.tmp',import.meta.url));
-const emptyState=()=>({warnings:{},cases:[],settings:{},economy:{},xp:{},reminders:[],giveaways:[],birthdays:{}});
+const emptyState=()=>({warnings:{},cases:[],settings:{},economy:{},xp:{},reminders:[],giveaways:[],birthdays:{},birthdayAnnouncements:{}});
 let state=emptyState();
 let writeQueue=Promise.resolve();
-export async function loadStore(){await mkdir(dirname(file),{recursive:true});try{const loaded=JSON.parse(await readFile(file,'utf8'));if(!loaded||typeof loaded!=='object'||Array.isArray(loaded))throw new Error('The VANTA data file must contain a JSON object.');state={...emptyState(),...loaded};}catch(e){if(e.code!=='ENOENT')throw new Error('Could not load data/store.json. Back up the file and repair its JSON before restarting VANTA.',{cause:e});}for(const k of ['warnings','cases','settings','economy','xp','reminders','giveaways','birthdays']){const expected=['cases','reminders','giveaways'].includes(k)?[]:{};if(state[k]===null||typeof state[k]!=='object'||Array.isArray(state[k])!==Array.isArray(expected))state[k]=expected;}await saveStore();}
+export async function loadStore(){await mkdir(dirname(file),{recursive:true});try{const loaded=JSON.parse(await readFile(file,'utf8'));if(!loaded||typeof loaded!=='object'||Array.isArray(loaded))throw new Error('The VANTA data file must contain a JSON object.');state={...emptyState(),...loaded};}catch(e){if(e.code!=='ENOENT')throw new Error('Could not load data/store.json. Back up the file and repair its JSON before restarting VANTA.',{cause:e});}for(const k of ['warnings','cases','settings','economy','xp','reminders','giveaways','birthdays','birthdayAnnouncements']){const expected=['cases','reminders','giveaways'].includes(k)?[]:{};if(state[k]===null||typeof state[k]!=='object'||Array.isArray(state[k])!==Array.isArray(expected))state[k]=expected;}await saveStore();}
 export function getWarnings(g,u){return state.warnings[g+':'+u]??[];}
 export async function addWarning(e){const k=e.guildId+':'+e.userId;state.warnings[k]??=[];state.warnings[k].push(e);state.cases.push({...e,type:'WARN'});await saveStore();return state.warnings[k].length;}
 export async function clearWarnings(g,u){const k=g+':'+u,n=state.warnings[k]?.length??0;delete state.warnings[k];await saveStore();return n;}
 export async function addCase(e){state.cases.push(e);await saveStore();}
 export function getCases(g,u){return state.cases.filter(x=>x.guildId===g&&(!u||x.userId===u));}
 export function getGuildSettings(g){
- const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
+ const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,autoroleRoleId:null,birthdayChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
  const existing=state.settings[g]??{};
  state.settings[g]={...defaults,...existing,automod:{...defaults.automod,...(existing.automod??{})}};
  if(!Array.isArray(state.settings[g].automod.blockedWords))state.settings[g].automod.blockedWords=[];
@@ -37,4 +37,7 @@ export async function createGiveaway(e){state.giveaways.push(e);await saveStore(
 export function getGiveaways(g){return state.giveaways.filter(x=>x.guildId===g&&!x.ended);}
 export async function endGiveaway(id,winner){const g=state.giveaways.find(x=>x.id===id);if(!g||g.ended)return null;g.ended=true;g.winnerId=winner;await saveStore();return g;}
 export async function setBirthday(g,u,date){state.birthdays[g+':'+u]=date;await saveStore();}
+export function getBirthdaysToday(monthDay){return Object.entries(state.birthdays).filter(([,date])=>date===monthDay).map(([key])=>{const [guildId,userId]=key.split(':');return {guildId,userId};});}
+export function hasBirthdayAnnounced(g,u,dateKey){return state.birthdayAnnouncements[g+':'+u]===dateKey;}
+export async function markBirthdayAnnounced(g,u,dateKey){state.birthdayAnnouncements[g+':'+u]=dateKey;await saveStore();}
 async function saveStore(){writeQueue=writeQueue.catch(()=>{}).then(async()=>{await mkdir(dirname(file),{recursive:true});await writeFile(temp,JSON.stringify(state,null,2),'utf8');await rename(temp,file);});return writeQueue;}

@@ -58,6 +58,21 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if ((interaction.isButton() || interaction.isUserSelectMenu()) && interaction.customId.startsWith('vanta:')) {
+    const commandName = interaction.customId.split(':')[1];
+    const componentCommand = client.commands.get(commandName);
+    if (componentCommand?.handleComponent) {
+      try {
+        await componentCommand.handleComponent(interaction, client);
+      } catch (error) {
+        logger.error('Component interaction failed', { command: commandName, error: error instanceof Error ? error.message : String(error) });
+        const response = { content: 'That interaction could not be completed. Please run the command again.', ephemeral: true };
+        if (interaction.replied || interaction.deferred) await interaction.followUp(response);
+        else await interaction.reply(response);
+      }
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId === 'vanta_verify') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
     const settings = getGuildSettings(interaction.guildId);

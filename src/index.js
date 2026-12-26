@@ -26,6 +26,11 @@ async function loadCommands() {
     logger.info('Loaded command', { name: command.data.name });
   }
 }
+function commandSimilarity(a,b) {
+  const row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){let prev=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const old=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=old;}}
+  return 1-row[b.length]/Math.max(a.length,b.length,1);
+}
 async function sendLog(guild, payload) {
   const channelId = getGuildSettings(guild.id).logChannelId;
   if (!channelId) return;
@@ -38,6 +43,11 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isAutocomplete()) {
+    const command = client.commands.get(interaction.commandName);
+    if (command?.autocomplete) { try { await command.autocomplete(interaction, client); } catch (error) { logger.warn('Autocomplete failed', { command: interaction.commandName, error: error.message }); } }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) return interaction.reply({ content: 'That command is not available yet.', ephemeral: true });
@@ -53,6 +63,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || !message.member) return;
+  const typoInput = message.content.trim().match(/^!([a-z0-9_-]{2,32})$/i);
+  if (typoInput) {
+    const typed = typoInput[1].toLowerCase();
+    if (!client.commands.has(typed)) {
+      const suggestions = [...client.commands.keys()].map(name => ({ name, score: commandSimilarity(typed, name) })).filter(x => x.score >= 0.45).sort((a,b) => b.score-a.score).slice(0,3);
+      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use `/vanta` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
+    }
+  }
   const xpKey = message.guild.id + ':' + message.author.id;
   if (!xpCooldown.has(xpKey) || Date.now() - xpCooldown.get(xpKey) > 60000) {
     xpCooldown.set(xpKey, Date.now());

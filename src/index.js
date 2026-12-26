@@ -79,6 +79,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (role.position >= interaction.guild.members.me.roles.highest.position) return interaction.reply({ content: 'I cannot assign the role. Ask an administrator to move my role above it.', ephemeral: true });
     try {
       await member.roles.add(role, 'Passed VANTA arithmetic verification');
+      if (settings.unverifiedRoleId && member.roles.cache.has(settings.unverifiedRoleId)) await member.roles.remove(settings.unverifiedRoleId, 'Member passed VANTA verification');
       await interaction.reply({ content: '✅ Verification passed! You have been given **' + role.name + '**.', ephemeral: true });
     } catch (error) {
       logger.warn('Verification role assignment failed', { guildId: interaction.guildId, userId: interaction.user.id, error: error.message });
@@ -147,6 +148,11 @@ client.on(Events.GuildMemberAdd, async (member) => {
     await sendLog(member.guild, { content: '🚨 **Possible join raid detected**: ' + joins.length + ' members joined within 20 seconds. VANTA verification challenges are enabled. Please review new members and server permissions.' });
   }
   const settings = getGuildSettings(member.guild.id);
+  if (settings.unverifiedRoleId) {
+    const unverifiedRole = await member.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
+    const botMember = member.guild.members.me;
+    if (unverifiedRole && botMember?.permissions.has('ManageRoles') && unverifiedRole.position < botMember.roles.highest.position) await member.roles.add(unverifiedRole, 'New member requires VANTA verification').catch(error => logger.warn('Could not assign Not Verified role', { guildId: member.guild.id, userId: member.id, error: error.message }));
+  }
   if (settings.welcomeChannelId) {
     const channel = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
     if (channel?.isTextBased()) {
@@ -155,6 +161,17 @@ client.on(Events.GuildMemberAdd, async (member) => {
     }
   }
   await sendLog(member.guild, { content: `📥 **Member joined**: ${member.user.tag} (${member.id})` });
+});
+client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+  const settings = getGuildSettings(newMember.guild.id);
+  if (!settings.verifiedRoleId || !settings.unverifiedRoleId) return;
+  const lostVerified = oldMember.roles.cache.has(settings.verifiedRoleId) && !newMember.roles.cache.has(settings.verifiedRoleId);
+  if (!lostVerified || newMember.roles.cache.has(settings.unverifiedRoleId)) return;
+  const role = await newMember.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
+  const botMember = newMember.guild.members.me;
+  if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
+    await newMember.roles.add(role, 'Verified role removed; restore verification restriction').catch(error => logger.warn('Could not restore Not Verified role', { guildId:newMember.guild.id, userId:newMember.id, error:error.message }));
+  }
 });
 client.on(Events.GuildMemberRemove, async (member) => {
   await sendLog(member.guild, { content: `📤 **Member left**: ${member.user?.tag || member.id} (${member.id})` });

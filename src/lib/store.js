@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const file = fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const temp = fileURLToPath(new URL('../../data/store.tmp', import.meta.url));
-let state = { warnings: {}, cases: [] };
+let state = { warnings: {}, cases: [], settings: {} };
 let writeQueue = Promise.resolve();
 
 export async function loadStore() {
@@ -13,6 +13,7 @@ export async function loadStore() {
     state = JSON.parse(await readFile(file, 'utf8'));
     state.warnings ??= {};
     state.cases ??= [];
+    state.settings ??= {};
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     await saveStore();
@@ -29,12 +30,29 @@ export async function addWarning(entry) {
   await saveStore();
   return state.warnings[key].length;
 }
-export async function clearWarnings(guildId, userId) {\n  const key = `${guildId}:${userId}`;\n  const count = state.warnings[key]?.length ?? 0;\n  delete state.warnings[key];\n  await saveStore();\n  return count;\n}\nexport async function addCase(entry) {
+export async function clearWarnings(guildId, userId) {
+  const key = `${guildId}:${userId}`;
+  const count = state.warnings[key]?.length ?? 0;
+  delete state.warnings[key];
+  await saveStore();
+  return count;
+}
+export async function addCase(entry) {
   state.cases.push(entry);
   await saveStore();
 }
 export function getCases(guildId, userId) {
   return state.cases.filter((item) => item.guildId === guildId && (!userId || item.userId === userId));
+}
+export function getGuildSettings(guildId) {
+  state.settings[guildId] ??= { automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] }, logChannelId: null, welcomeChannelId: null, welcomeMessage: 'Welcome {user} to **{server}**!' };
+  return state.settings[guildId];
+}
+export async function updateGuildSettings(guildId, patch) {
+  const current = getGuildSettings(guildId);
+  state.settings[guildId] = { ...current, ...patch, automod: { ...current.automod, ...(patch.automod ?? {}) } };
+  await saveStore();
+  return state.settings[guildId];
 }
 async function saveStore() {
   writeQueue = writeQueue.then(async () => {

@@ -13,7 +13,9 @@ export async function execute(interaction) {
   const disable = interaction.options.getBoolean('disable') ?? false;
   if (role && disable) return interaction.reply({ content: 'Choose a role or disable autorole, not both.', ephemeral: true });
   if (role) {
-    const botTop = interaction.guild.members.me?.roles.highest;
+    const botMember = interaction.guild.members.me;
+    const botTop = botMember?.roles.highest;
+    if (!botMember?.permissions.has(PermissionFlagsBits.ManageRoles)) return interaction.reply({ content: 'I need the Manage Roles permission to assign an automatic role.', ephemeral: true });
     if (role.id === interaction.guildId || role.managed || !botTop || role.position >= botTop.position) {
       return interaction.reply({ content: 'Choose a normal role below VANTA’s highest role.', ephemeral: true });
     }

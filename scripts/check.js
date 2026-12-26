@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 async function files(dir) {
   const out = [];
@@ -23,4 +24,21 @@ for (const file of targets) {
   if (result.status !== 0) failed = true;
 }
 if (failed) process.exit(1);
-console.log('Syntax check passed for ' + targets.length + ' bot JavaScript files.');
+const commandFiles = (await readdir('src/commands')).filter(file => file.endsWith('.js')).sort();
+const names = new Set();
+for (const file of commandFiles) {
+  try {
+    const command = await import(pathToFileURL(resolve('src/commands', file)).href);
+    if (!command.data?.name || typeof command.execute !== 'function' || typeof command.data.toJSON !== 'function') {
+      throw new Error('Command must export data with a name and an execute function.');
+    }
+    if (names.has(command.data.name)) throw new Error('Duplicate slash-command name: /' + command.data.name);
+    JSON.stringify(command.data.toJSON());
+    names.add(command.data.name);
+  } catch (error) {
+    console.error('Command validation failed for ' + file + ':', error);
+    failed = true;
+  }
+}
+if (failed) process.exit(1);
+console.log('Syntax check passed for ' + targets.length + ' JavaScript files; validated ' + names.size + ' slash commands.');

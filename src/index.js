@@ -2,6 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputB
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
+import { isYoungAccount } from './lib/channel-tools.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings } from './lib/store.js';
 
@@ -203,7 +204,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   const joins = (joinBursts.get(member.guild.id) || []).filter(t => now - t < raid.windowSeconds * 1000);
   joins.push(now);
   joinBursts.set(member.guild.id, joins);
-  const young = raid.minimumAccountAgeHours > 0 && now - member.user.createdTimestamp < raid.minimumAccountAgeHours * 3600000;
+  const young = isYoungAccount(member.user.createdTimestamp, now, raid.minimumAccountAgeHours);
   if (raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
     raidAlertCooldown.set(member.guild.id, now);
     await sendLog(member.guild, { content: '🚨 **Raid protection alert**\n' + (joins.length >= raid.threshold ? joins.length + ' members joined within ' + raid.windowSeconds + ' seconds. ' : '') + (young ? 'New account detected: <@' + member.id + '> (account younger than ' + raid.minimumAccountAgeHours + ' hours).' : '') + '\nVANTA alerts staff but does not automatically punish members.' });

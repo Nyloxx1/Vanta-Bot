@@ -10,7 +10,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 1. Clone or pull this repository.
 2. Run `npm install`.
 3. Copy `.env.example` to `.env` and fill in the token, application ID and optional test guild ID.
-4. In the Discord Developer Portal, open **Bot → Privileged Gateway Intents** and enable **Server Members Intent** and **Message Content Intent**. These are required for welcome/join events, message logging and automod.
+4. In the Discord Developer Portal, open **Bot → Privileged Gateway Intents** and enable **Server Members Intent** and **Message Content Intent**. These are required for welcome/join events, message logging and automod. VANTA also listens for voice-state events for temporary voice rooms.
 5. Invite VANTA with the `bot` and `applications.commands` scopes. Grant the permissions needed by the modules you use; do not grant Administrator by default.
 6. Run `npm run commands:deploy`.
 7. Run `npm run dev`.
@@ -24,13 +24,27 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 `/warn`, `/warnings`, `/clearwarnings`, `/timeout`, `/untimeout`, `/kick`, `/ban`, `/purge`, `/modlogs`
 
 ### Channel management
-`/slowmode`, `/lock`, `/unlock`
+`/slowmode`, `/lock`, `/unlock`, `/channels`, `/tempvoice`
+
+- Use `/channels roles` to assign your member and staff roles before creating private layouts.
+- `/channels create` and `/channels category` create channels with public, member, staff-only or announcement permissions.
+- `/channels template` creates a styled gaming, community or minimal layout. It requires a configured staff role and an explicit confirmation.
+- `/channels rename` restyles a channel with an emoji prefix. `/channels delete` requires a separate confirmation.
+- Category names use connected divider styling such as `━━ 📌 INFORMATION ━━`; channel names use emoji separators such as `💬・general`.
 
 ### Automod and setup
 `/automod`, `/filterword`, `/setlogs`, `/setwelcome`, `/autorole`, `/setbirthdays`, `/configure`
 
 ### Community
-`/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`
+`/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`, `/embedbuilder`
+
+### Server tools
+`/serverhealth`, `/raidprotection`, `/levelconfig`
+
+- `/serverhealth` checks VANTA's core permissions and common configuration gaps.
+- `/raidprotection` configures join-spike and young-account alerts. It alerts staff only; it does not automatically punish or lock out members.
+- `/levelconfig` adjusts XP ranges/cooldowns and configures role rewards at specified levels.
+- `/tempvoice setup` configures a join-to-create voice channel. VANTA creates a room for each member and removes tracked rooms when empty. VANTA needs **Manage Channels** and **Move Members**.
 
 ## Automod
 Use `/automod` to enable/disable filtering, block Discord invite links, and configure mention and message-spam limits. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
@@ -46,10 +60,11 @@ Use `/setlogs` to choose the channel for deleted/edited message and member join/
 - Server settings are isolated by guild ID.
 - Economy and inventory are enabled for small servers. Trading and multi-instance transactional storage are not implemented.
 
-## Remaining roadmap
-1. Role menus, temporary voice channels and richer ticket workflows.
-2. Economy, inventory, collectibles, pets, crafting and games.
-3. Automated integration tests, database migration and persistent hosting.
+## Current implementation notes
+- Temporary voice room IDs and per-server channel/level/raid settings are stored in `data/store.json`.
+- Embed builder previews are ephemeral and expire after five minutes; confirm before posting.
+- Raid protection is alert-only. It deliberately does not automatically ban, timeout or lockdown members.
+- Channel template creation is not destructive; it adds channels and never deletes existing channels.
 
 VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not need to stay on when the bot is hosted.
 

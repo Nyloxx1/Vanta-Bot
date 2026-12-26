@@ -15,6 +15,7 @@ async function files(dir) {
 const targets = [
   ...(await files('src')),
   ...(await files('scripts')),
+  ...(await files('tests')),
 ];
 let failed = false;
 for (const file of targets) {

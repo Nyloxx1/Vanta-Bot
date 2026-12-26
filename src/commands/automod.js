@@ -1,28 +1,74 @@
-import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
-export const data = new SlashCommandBuilder().setName('automod').setDescription('Configure VANTA automatic moderation.').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
- .addBooleanOption(o=>o.setName('enabled').setDescription('Enable or disable automod'))
- .addBooleanOption(o=>o.setName('block_invites').setDescription('Block Discord invite links'))
- .addIntegerOption(o=>o.setName('max_mentions').setDescription('Maximum user mentions per message (1–20)').setMinValue(1).setMaxValue(20))
- .addIntegerOption(o=>o.setName('max_messages').setDescription('Maximum messages per spam window (2–20)').setMinValue(2).setMaxValue(20))
- .addIntegerOption(o=>o.setName('window_seconds').setDescription('Spam detection window (3–30 seconds)').setMinValue(3).setMaxValue(30));
+
+export const data = new SlashCommandBuilder()
+  .setName('automod')
+  .setDescription('Open the interactive VANTA automod settings panel.')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
+
+function panel(settings) {
+  const a = settings.automod;
+  const embed = new EmbedBuilder()
+    .setColor(a.enabled ? 0x35B86B : 0xE0A030)
+    .setTitle('VANTA • Automod settings')
+    .setDescription('Manage automatic moderation using the buttons below. Changes save immediately.')
+    .addFields(
+      { name: 'Automod status', value: a.enabled ? '🟢 Enabled' : '🔴 Disabled', inline: true },
+      { name: 'Invite links', value: a.blockInvites ? 'Blocked' : 'Allowed', inline: true },
+      { name: 'Mention limit', value: String(a.maxMentions) + ' mentions per message', inline: true },
+      { name: 'Spam threshold', value: a.maxMessages + ' messages in ' + a.windowSeconds + ' seconds', inline: true },
+      { name: 'Blocked words', value: String(a.blockedWords.length), inline: true }
+    )
+    .setFooter({ text: 'Staff with Manage Messages or Administrator bypass automod.' })
+    .setTimestamp();
+  return embed;
+}
+function rows(settings) {
+  const a = settings.automod;
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('vanta:automod:toggle').setLabel(a.enabled ? 'Disable automod' : 'Enable automod').setStyle(a.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('vanta:automod:invites').setLabel(a.blockInvites ? 'Allow invites' : 'Block invites').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('vanta:automod:limits').setLabel('Edit limits').setStyle(ButtonStyle.Primary)
+    )
+  ];
+}
+async function showPanel(interaction, settings, update = false) {
+  const payload = { content: 'Use the controls below to configure automatic moderation.', embeds: [panel(settings)], components: rows(settings), ephemeral: true };
+  if (update) return interaction.update({ ...payload, ephemeral: undefined });
+  return interaction.reply(payload);
+}
+
 export async function execute(interaction) {
- const current=getGuildSettings(interaction.guildId);
- const enabled=interaction.options.getBoolean('enabled');
- const blockInvites=interaction.options.getBoolean('block_invites');
- const maxMentions=interaction.options.getInteger('max_mentions');
- const maxMessages=interaction.options.getInteger('max_messages');
- const windowSeconds=interaction.options.getInteger('window_seconds');
- if(enabled===null && blockInvites===null && maxMentions===null && maxMessages===null && windowSeconds===null) {
-  const a=current.automod;
-  return interaction.reply({content:`Automod: **${a.enabled?'ON':'OFF'}**\nInvite filter: **${a.blockInvites?'ON':'OFF'}**\nMention limit: **${a.maxMentions}**\nSpam limit: **${a.maxMessages} messages / ${a.windowSeconds}s**\nBlocked words: **${a.blockedWords.length}**`,ephemeral:true});
- }
- const automod={};
- if(enabled!==null) automod.enabled=enabled;
- if(blockInvites!==null) automod.blockInvites=blockInvites;
- if(maxMentions!==null) automod.maxMentions=maxMentions;
- if(maxMessages!==null) automod.maxMessages=maxMessages;
- if(windowSeconds!==null) automod.windowSeconds=windowSeconds;
- await updateGuildSettings(interaction.guildId,{automod});
- await interaction.reply({content:'Automod settings saved.',ephemeral:true});
+  if (!interaction.guild) return interaction.reply({ content: 'Use this panel inside a server.', ephemeral: true });
+  await showPanel(interaction, getGuildSettings(interaction.guildId));
+}
+
+export async function handleComponent(interaction) {
+  const settings = getGuildSettings(interaction.guildId);
+  const action = interaction.customId.split(':')[2];
+  if (action === 'limits') {
+    const modal = new ModalBuilder().setCustomId('vanta:automod:limits:submit').setTitle('Automod spam limits');
+    const mentions = new TextInputBuilder().setCustomId('mentions').setLabel('Maximum mentions (1–20)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2).setValue(String(settings.automod.maxMentions));
+    const messages = new TextInputBuilder().setCustomId('messages').setLabel('Maximum messages (2–20)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2).setValue(String(settings.automod.maxMessages));
+    const window = new TextInputBuilder().setCustomId('window').setLabel('Time window in seconds (3–30)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2).setValue(String(settings.automod.windowSeconds));
+    modal.addComponents(new ActionRowBuilder().addComponents(mentions), new ActionRowBuilder().addComponents(messages), new ActionRowBuilder().addComponents(window));
+    return interaction.showModal(modal);
+  }
+  const patch = action === 'toggle' ? { enabled: !settings.automod.enabled } : action === 'invites' ? { blockInvites: !settings.automod.blockInvites } : null;
+  if (!patch) return interaction.reply({ content: 'Unknown automod control. Run /automod again.', ephemeral: true });
+  await updateGuildSettings(interaction.guildId, { automod: patch });
+  await interaction.update({ content: 'Automod settings saved.', embeds: [panel(getGuildSettings(interaction.guildId))], components: rows(getGuildSettings(interaction.guildId)) });
+}
+
+export async function handleModalSubmit(interaction) {
+  const mentions = Number(interaction.fields.getTextInputValue('mentions'));
+  const messages = Number(interaction.fields.getTextInputValue('messages'));
+  const windowSeconds = Number(interaction.fields.getTextInputValue('window'));
+  if (!Number.isInteger(mentions) || mentions < 1 || mentions > 20 || !Number.isInteger(messages) || messages < 2 || messages > 20 || !Number.isInteger(windowSeconds) || windowSeconds < 3 || windowSeconds > 30) {
+    return interaction.reply({ content: 'Invalid limits. Mentions must be 1–20, messages 2–20, and the time window 3–30 seconds.', ephemeral: true });
+  }
+  await updateGuildSettings(interaction.guildId, { automod: { maxMentions: mentions, maxMessages: messages, windowSeconds } });
+  const updated = getGuildSettings(interaction.guildId);
+  await interaction.reply({ content: '✅ Automod limits saved.\nMentions: ' + mentions + '\nSpam: ' + messages + ' messages / ' + windowSeconds + ' seconds.', ephemeral: true });
 }

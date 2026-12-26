@@ -1,64 +1,30 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const file = fileURLToPath(new URL('../../data/store.json', import.meta.url));
-const temp = fileURLToPath(new URL('../../data/store.tmp', import.meta.url));
-let state = { warnings: {}, cases: [], settings: {} };
-let writeQueue = Promise.resolve();
-
-export async function loadStore() {
-  await mkdir(dirname(file), { recursive: true });
-  try {
-    state = JSON.parse(await readFile(file, 'utf8'));
-    state.warnings ??= {};
-    state.cases ??= [];
-    state.settings ??= {};
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    await saveStore();
-  }
-}
-export function getWarnings(guildId, userId) {
-  return state.warnings[`${guildId}:${userId}`] ?? [];
-}
-export async function addWarning(entry) {
-  const key = `${entry.guildId}:${entry.userId}`;
-  state.warnings[key] ??= [];
-  state.warnings[key].push(entry);
-  state.cases.push({ ...entry, type: 'WARN' });
-  await saveStore();
-  return state.warnings[key].length;
-}
-export async function clearWarnings(guildId, userId) {
-  const key = `${guildId}:${userId}`;
-  const count = state.warnings[key]?.length ?? 0;
-  delete state.warnings[key];
-  await saveStore();
-  return count;
-}
-export async function addCase(entry) {
-  state.cases.push(entry);
-  await saveStore();
-}
-export function getCases(guildId, userId) {
-  return state.cases.filter((item) => item.guildId === guildId && (!userId || item.userId === userId));
-}
-export function getGuildSettings(guildId) {
-  state.settings[guildId] ??= { automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] }, logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null, welcomeMessage: 'Welcome {user} to **{server}**!' };
-  return state.settings[guildId];
-}
-export async function updateGuildSettings(guildId, patch) {
-  const current = getGuildSettings(guildId);
-  state.settings[guildId] = { ...current, ...patch, automod: { ...current.automod, ...(patch.automod ?? {}) } };
-  await saveStore();
-  return state.settings[guildId];
-}
-async function saveStore() {
-  writeQueue = writeQueue.then(async () => {
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(temp, JSON.stringify(state, null, 2), 'utf8');
-    await rename(temp, file);
-  });
-  return writeQueue;
-}
+const file=fileURLToPath(new URL('../../data/store.json',import.meta.url));
+const temp=fileURLToPath(new URL('../../data/store.tmp',import.meta.url));
+let state={warnings:{},cases:[],settings:{},economy:{},xp:{},reminders:[],giveaways:[],birthdays:{}};
+let writeQueue=Promise.resolve();
+export async function loadStore(){await mkdir(dirname(file),{recursive:true});try{state=JSON.parse(await readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}for(const k of ['warnings','cases','settings','economy','xp','reminders','giveaways','birthdays'])state[k]??=(k==='cases'||k==='reminders'||k==='giveaways'?[]:{});await saveStore();}
+export function getWarnings(g,u){return state.warnings[g+':'+u]??[];}
+export async function addWarning(e){const k=e.guildId+':'+e.userId;state.warnings[k]??=[];state.warnings[k].push(e);state.cases.push({...e,type:'WARN'});await saveStore();return state.warnings[k].length;}
+export async function clearWarnings(g,u){const k=g+':'+u,n=state.warnings[k]?.length??0;delete state.warnings[k];await saveStore();return n;}
+export async function addCase(e){state.cases.push(e);await saveStore();}
+export function getCases(g,u){return state.cases.filter(x=>x.guildId===g&&(!u||x.userId===u));}
+export function getGuildSettings(g){state.settings[g]??={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,welcomeMessage:'Welcome {user} to **{server}**!'};return state.settings[g];}
+export async function updateGuildSettings(g,p){const c=getGuildSettings(g);state.settings[g]={...c,...p,automod:{...c.automod,...(p.automod??{})}};await saveStore();return state.settings[g];}
+function account(g,u){const k=g+':'+u;state.economy[k]??={coins:100,inventory:{},lastDaily:0,lastWork:0,pet:null};return state.economy[k];}
+export function getAccount(g,u){return account(g,u);}
+export async function changeCoins(g,u,n){const a=account(g,u);if(!Number.isSafeInteger(n)||a.coins+n<0)throw new Error('Insufficient funds or invalid amount.');a.coins+=n;await saveStore();return a.coins;}
+export async function transferCoins(g,from,to,n){if(from===to||!Number.isSafeInteger(n)||n<1)throw new Error('Invalid transfer.');const a=account(g,from),b=account(g,to);if(a.coins<n)throw new Error('Insufficient funds.');a.coins-=n;b.coins+=n;await saveStore();}
+export async function addItem(g,u,id,n=1){const a=account(g,u);a.inventory[id]=(a.inventory[id]??0)+n;await saveStore();}
+export function getXp(g,u){return state.xp[g+':'+u]??{xp:0,level:0};}
+export async function addXp(g,u,n){const k=g+':'+u,c=getXp(g,u);c.xp+=n;const level=Math.floor(Math.sqrt(c.xp/100)),gained=level>c.level;c.level=level;state.xp[k]=c;await saveStore();return {...c,gained};}
+export async function addReminder(e){state.reminders.push(e);await saveStore();}
+export function getDueReminders(now=Date.now()){return state.reminders.filter(r=>r.dueAt<=now);}
+export async function removeReminder(id){state.reminders=state.reminders.filter(r=>r.id!==id);await saveStore();}
+export async function createGiveaway(e){state.giveaways.push(e);await saveStore();}
+export function getGiveaways(g){return state.giveaways.filter(x=>x.guildId===g&&!x.ended);}
+export async function endGiveaway(id,winner){const g=state.giveaways.find(x=>x.id===id);if(!g||g.ended)return null;g.ended=true;g.winnerId=winner;await saveStore();return g;}
+export async function setBirthday(g,u,date){state.birthdays[g+':'+u]=date;await saveStore();}
+async function saveStore(){writeQueue=writeQueue.then(async()=>{await mkdir(dirname(file),{recursive:true});await writeFile(temp,JSON.stringify(state,null,2),'utf8');await rename(temp,file);});return writeQueue;}

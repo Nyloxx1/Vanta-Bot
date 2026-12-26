@@ -1,4 +1,28 @@
-import {SlashCommandBuilder,PermissionFlagsBits} from 'discord.js';
-import {createGiveaway} from '../lib/store.js';
-export const data=new SlashCommandBuilder().setName('giveaway').setDescription('Start a simple reaction-entry giveaway').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addStringOption(o=>o.setName('prize').setDescription('Prize description').setRequired(true).setMaxLength(150)).addIntegerOption(o=>o.setName('minutes').setDescription('Duration in minutes').setMinValue(1).setMaxValue(10080).setRequired(true));
-export async function execute(i){const prize=i.options.getString('prize'),minutes=i.options.getInteger('minutes');const msg=await i.channel.send('🎉 **GIVEAWAY**\nPrize: **'+prize+'**\nReact with 🎉 to enter! Ends in '+minutes+' minute(s).');await msg.react('🎉');await createGiveaway({id:msg.id,guildId:i.guildId,channelId:i.channelId,prize,endsAt:Date.now()+minutes*60000,ended:false});await i.reply({content:'Giveaway created: '+msg.url,ephemeral:true});}
+import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
+import { createGiveaway } from '../lib/store.js';
+
+export const data = new SlashCommandBuilder()
+  .setName('giveaway')
+  .setDescription('Start a simple reaction-entry giveaway.')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .addStringOption(option => option.setName('prize').setDescription('Prize description').setRequired(true).setMaxLength(150))
+  .addIntegerOption(option => option.setName('minutes').setDescription('Duration in minutes').setMinValue(1).setMaxValue(10080).setRequired(true));
+
+export async function execute(interaction) {
+  const prize = interaction.options.getString('prize');
+  const minutes = interaction.options.getInteger('minutes');
+  const message = await interaction.channel.send({
+    content: '🎉 **GIVEAWAY**\\nPrize: **' + prize + '**\\nReact with 🎉 to enter! Ends in ' + minutes + ' minute(s).',
+    allowedMentions: { parse: [] },
+  });
+  await message.react('🎉');
+  await createGiveaway({
+    id: message.id,
+    guildId: interaction.guildId,
+    channelId: interaction.channelId,
+    prize,
+    endsAt: Date.now() + minutes * 60000,
+    ended: false,
+  });
+  await interaction.reply({ content: 'Giveaway created: ' + message.url, ephemeral: true });
+}

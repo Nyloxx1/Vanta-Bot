@@ -33,7 +33,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 `/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`
 
 ## Automod
-Use `/automod` to enable/disable filtering, block Discord invite links, and set a mention limit. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
+Use `/automod` to enable/disable filtering, block Discord invite links, and configure mention and message-spam limits. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
 
 ## Logging and welcome messages
 Use `/setlogs` to choose the channel for deleted/edited message and member join/leave logs, plus automod actions. Use `/setwelcome` to configure a welcome channel and message. Supported placeholders are `{user}`, `{server}`, and `{count}`. Use `/autorole role` to give new members a role automatically. Use `/setbirthdays` to choose a birthday announcement channel; members can save their month and day with `/birthday`.
@@ -44,12 +44,12 @@ Use `/setlogs` to choose the channel for deleted/edited message and member join/
 - Keep credentials in local `.env`; never commit tokens.
 - Moderation commands use Discord permission gates and check bot hierarchy where applicable.
 - Server settings are isolated by guild ID.
-- Economy, inventory and trading are not enabled yet; they need transactional storage to prevent duplication and race conditions.
+- Economy and inventory are enabled for small servers. Trading and multi-instance transactional storage are not implemented.
 
 ## Remaining roadmap
 1. Role menus, temporary voice channels and richer ticket workflows.
 2. Economy, inventory, collectibles, pets, crafting and games.
-3. Automated tests, hardening, database migration and persistent hosting.
+3. Automated integration tests, database migration and persistent hosting.
 
 VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not need to stay on when the bot is hosted.
 
@@ -76,4 +76,4 @@ VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not nee
 - JSON storage is suitable for a small single-PC setup, not heavy multi-instance hosting. Back up `data/store.json`.
 - Reminders and giveaway timers are processed by the running bot; keep the PC and bot process online.
 - Birthday announcements use the host's UTC date and are sent once per member per calendar day.
-- Trading, crafting, pet progression, role menus, PostgreSQL migration and automated integration tests remain future work.
+- Trading, crafting, pet progression, role menus and PostgreSQL migration remain future work.

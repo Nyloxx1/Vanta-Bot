@@ -1,6 +1,7 @@
 import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
+import { matchesBlockedWord } from './lib/automod.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced } from './lib/store.js';
 
@@ -40,10 +41,6 @@ async function loadCommands() {
     }
   }
 }
-function matchesBlockedWord(content, word) {
-  if (word.includes(' ')) return content.includes(word);
-  return content.split(/[^\p{L}\p{N}_]+/u).includes(word);
-}
 function commandSimilarity(a,b) {
   const row=Array.from({length:b.length+1},(_,i)=>i);
   for(let i=1;i<=a.length;i++){let prev=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const old=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=old;}}
@@ -61,6 +58,22 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
+    const commandName = interaction.customId.split(':')[1];
+    const componentCommand = client.commands.get(commandName);
+    const handler = interaction.isModalSubmit() ? componentCommand?.handleModalSubmit : componentCommand?.handleComponent;
+    if (handler) {
+      try {
+        await handler(interaction, client);
+      } catch (error) {
+        logger.error('Component interaction failed', { command: commandName, error: error instanceof Error ? error.message : String(error) });
+        const response = { content: 'That interaction could not be completed. Please run the command again.', ephemeral: true };
+        if (interaction.replied || interaction.deferred) await interaction.followUp(response);
+        else await interaction.reply(response);
+      }
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId === 'vanta_verify') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
     const settings = getGuildSettings(interaction.guildId);
@@ -226,7 +239,11 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 await loadStore();
 await loadCommands();
+let backgroundTaskRunning = false;
 setInterval(async () => {
+  if (backgroundTaskRunning) return;
+  backgroundTaskRunning = true;
+  try {
   for (const reminder of getDueReminders()) {
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
@@ -254,6 +271,12 @@ setInterval(async () => {
       await endGiveaway(giveaway.id, winner?.id ?? null);
       if (channel?.isTextBased()) await channel.send(winner ? '🎊 Congratulations ' + winner + '! You won **' + giveaway.prize + '**.' : 'The giveaway for **' + giveaway.prize + '** ended with no entries.').catch(() => null);
     }
+  }
+
+  } catch (error) {
+    logger.error('Background task failed', { error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    backgroundTaskRunning = false;
   }
 }, 15000);
 for (const signal of ['SIGINT', 'SIGTERM']) {

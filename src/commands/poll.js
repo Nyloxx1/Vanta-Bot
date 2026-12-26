@@ -1,16 +1,22 @@
-import { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-export const data = new SlashCommandBuilder().setName('poll').setDescription('Create a reaction poll.').setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
- .addStringOption(o=>o.setName('question').setDescription('Poll question').setMaxLength(250).setRequired(true))
- .addStringOption(o=>o.setName('option1').setDescription('First option').setMaxLength(80).setRequired(true))
- .addStringOption(o=>o.setName('option2').setDescription('Second option').setMaxLength(80).setRequired(true))
- .addStringOption(o=>o.setName('option3').setDescription('Optional third option').setMaxLength(80))
- .addStringOption(o=>o.setName('option4').setDescription('Optional fourth option').setMaxLength(80));
+import { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
+export const data = new SlashCommandBuilder().setName('poll').setDescription('Create a reaction poll using a private form.').setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages);
 export async function execute(interaction) {
- const question=interaction.options.getString('question');
- const options=[1,2,3,4].map(n=>interaction.options.getString(`option${n}`)).filter(Boolean);
- const emojis=['1️⃣','2️⃣','3️⃣','4️⃣'];
- const embed=new EmbedBuilder().setColor(0x9B6DFF).setTitle('📊 '+question).setDescription(options.map((v,i)=>`${emojis[i]} ${v}`).join('\n')).setFooter({text:`Poll by ${interaction.user.tag}`}).setTimestamp();
- const msg=await interaction.channel.send({embeds:[embed]});
- for(let i=0;i<options.length;i++) await msg.react(emojis[i]);
- await interaction.reply({content:'Poll created!',ephemeral:true});
+  const modal = new ModalBuilder().setCustomId('vanta:poll:submit').setTitle('Create a poll');
+  const question = new TextInputBuilder().setCustomId('question').setLabel('Poll question').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(250);
+  const first = new TextInputBuilder().setCustomId('option1').setLabel('Option 1 (required)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80);
+  const second = new TextInputBuilder().setCustomId('option2').setLabel('Option 2 (required)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80);
+  const third = new TextInputBuilder().setCustomId('option3').setLabel('Option 3 (optional)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80);
+  const fourth = new TextInputBuilder().setCustomId('option4').setLabel('Option 4 (optional)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(80);
+  modal.addComponents(...[question, first, second, third, fourth].map(input => new ActionRowBuilder().addComponents(input)));
+  await interaction.showModal(modal);
+}
+export async function handleModalSubmit(interaction) {
+  const question = interaction.fields.getTextInputValue('question').trim();
+  const options = [1, 2, 3, 4].map(n => interaction.fields.getTextInputValue('option' + n)?.trim()).filter(Boolean);
+  if (!question || options.length < 2) return interaction.reply({ content: 'A poll needs a question and at least two options.', ephemeral: true });
+  const emojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'];
+  const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('📊 ' + question).setDescription(options.map((value, index) => emojis[index] + ' ' + value).join('\n')).setFooter({ text: 'Poll by ' + interaction.user.tag }).setTimestamp();
+  const message = await interaction.channel.send({ embeds: [embed] });
+  for (let index = 0; index < options.length; index++) await message.react(emojis[index]);
+  await interaction.reply({ content: '📊 Poll created in ' + interaction.channel + '.', ephemeral: true });
 }

@@ -78,3 +78,22 @@ VANTA currently runs locally. Your PC must remain on and connected for the bot t
 - Reminders and giveaway timers are processed by the running bot; keep the PC and bot process online.
 - Birthday dates are stored, but automatic birthday announcements are not yet implemented.
 - Trading, crafting, pet progression, role menus, dashboard/OAuth, PostgreSQL migration and automated integration tests remain future work.
+
+
+## VANTA dashboard (early foundation)
+The repository now includes the first dashboard milestone: a minimal React/Vite interface, an Express API, Discord OAuth2 sign-in, and a multi-server picker. The server list is limited to guilds where the signed-in user has Manage Server or Administrator permissions. Server data is not yet editable from the dashboard; management modules are being added in later milestones.
+
+### Dashboard setup
+1. In the Discord Developer Portal, open your VANTA application and copy its OAuth2 client secret.
+2. Add `DASHBOARD_CLIENT_SECRET` and a long random `SESSION_SECRET` to your local `.env`. Do not commit `.env`.
+3. Add this exact redirect URL under OAuth2 → Redirects: `http://localhost:3001/api/auth/callback`.
+4. Run `npm install`.
+5. In one terminal run `npm run dashboard:server`.
+6. In a second terminal run `npm run dashboard:client`.
+7. Open `http://localhost:5173` and choose **Continue with Discord**.
+
+The dashboard API runs on port 3001 and the Vite development site on port 5173. The API uses an in-memory session store for local development; configure a persistent session store and HTTPS before public production hosting. Discord OAuth secrets remain on the server and are never sent to the browser.
+
+### Dashboard status
+- Implemented: Discord OAuth2 login, state validation, logout, authenticated session, manageable-server discovery, minimal dark interface and server selection.
+- Not implemented yet: editable server settings, moderation controls, economy pages, persistent dashboard sessions, PostgreSQL, role/channel management UI, production hosting.

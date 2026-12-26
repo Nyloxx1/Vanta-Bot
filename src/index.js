@@ -2,7 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputB
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced } from './lib/store.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -178,6 +178,13 @@ client.on(Events.GuildMemberAdd, async (member) => {
     await sendLog(member.guild, { content: '🚨 **Possible join raid detected**: ' + joins.length + ' members joined within 20 seconds. VANTA verification challenges are enabled. Please review new members and server permissions.' });
   }
   const settings = getGuildSettings(member.guild.id);
+  if (settings.autoroleRoleId) {
+    const role = await member.guild.roles.fetch(settings.autoroleRoleId).catch(() => null);
+    const botMember = member.guild.members.me;
+    if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
+      await member.roles.add(role, 'VANTA automatic member role').catch(error => logger.warn('Could not assign automatic member role', { guildId: member.guild.id, userId: member.id, error: error.message }));
+    }
+  }
   if (settings.unverifiedRoleId) {
     const unverifiedRole = await member.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
     const botMember = member.guild.members.me;
@@ -224,6 +231,17 @@ setInterval(async () => {
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
     await removeReminder(reminder.id);
+  }
+  const nowDate = new Date();
+  const birthdayDate = nowDate.toISOString().slice(5, 10);
+  const birthdayDateKey = nowDate.toISOString().slice(0, 10);
+  for (const birthday of getBirthdaysToday(birthdayDate)) {
+    const settings = getGuildSettings(birthday.guildId);
+    if (!settings.birthdayChannelId || hasBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey)) continue;
+    const channel = await client.channels.fetch(settings.birthdayChannelId).catch(() => null);
+    if (!channel?.isTextBased()) continue;
+    const sent = await channel.send({ content: '🎂 Happy birthday, <@' + birthday.userId + '>! The VANTA community wishes you an awesome day!', allowedMentions: { users: [birthday.userId] } }).catch(() => null);
+    if (sent) await markBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey);
   }
   for (const guild of client.guilds.cache.values()) {
     for (const giveaway of getGiveaways(guild.id).filter(g => g.endsAt <= Date.now())) {

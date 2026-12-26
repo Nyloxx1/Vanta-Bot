@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import session from 'express-session';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 
@@ -38,7 +39,7 @@ function requireLogin(req, res, next) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'vanta-dashboard-api' }));
 
 app.get('/api/auth/discord', (req, res) => {
-  const state = crypto.randomUUID();
+  const state = randomUUID();
   req.session.oauthState = state;
   const params = new URLSearchParams({
     client_id: clientId,

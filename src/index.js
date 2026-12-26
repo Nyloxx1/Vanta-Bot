@@ -2,14 +2,16 @@ import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputB
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
+import { isYoungAccount } from './lib/channel-tools.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings } from './lib/store.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
   GatewayIntentBits.GuildMembers,
   GatewayIntentBits.GuildMessages,
   GatewayIntentBits.MessageContent,
+  GatewayIntentBits.GuildVoiceStates,
 ] });
 client.commands = new Collection();
 const recentMessages = new Map();
@@ -145,7 +147,8 @@ client.on(Events.MessageCreate, async (message) => {
       if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use `/vanta` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
     }
   }
-  const settings = getGuildSettings(message.guild.id).automod;
+  const guildSettings = getGuildSettings(message.guild.id);
+  const settings = guildSettings.automod;
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
   if (settings.enabled && !canBypassAutomod) {
     const content = message.content.toLowerCase();
@@ -170,10 +173,23 @@ client.on(Events.MessageCreate, async (message) => {
     }
   }
   const xpKey = message.guild.id + ':' + message.author.id;
-  if (!xpCooldown.has(xpKey) || Date.now() - xpCooldown.get(xpKey) > 60000) {
+  const leveling = guildSettings.leveling || { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] };
+  const lastXp = xpCooldown.get(xpKey) || 0;
+  if (Date.now() - lastXp >= leveling.cooldownSeconds * 1000) {
     xpCooldown.set(xpKey, Date.now());
-    const result = await addXp(message.guild.id, message.author.id, 15 + Math.floor(Math.random() * 11));
-    if (result.gained) await message.channel.send('🎉 <@' + message.author.id + '> reached **level ' + result.level + '**!').catch(() => null);
+    const amount = leveling.minXp + Math.floor(Math.random() * (leveling.maxXp - leveling.minXp + 1));
+    const result = await addXp(message.guild.id, message.author.id, amount);
+    if (result.gained) {
+      const reward = (leveling.rewards || []).find(x => x.level === result.level);
+      if (reward) {
+        const role = await message.guild.roles.fetch(reward.roleId).catch(() => null);
+        const botMember = message.guild.members.me;
+        if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
+          await message.member.roles.add(role, 'VANTA level reward').catch(error => logger.warn('Could not assign level reward', { guildId: message.guild.id, userId: message.author.id, error: error.message }));
+        }
+      }
+      await message.channel.send('🎉 <@' + message.author.id + '> reached **level ' + result.level + '**!').catch(() => null);
+    }
   }
   if (xpCooldown.size > 20000) {
     const now = Date.now();
@@ -182,15 +198,17 @@ client.on(Events.MessageCreate, async (message) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  const settings = getGuildSettings(member.guild.id);
+  const raid = settings.raidProtection || { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 };
   const now = Date.now();
-  const joins = (joinBursts.get(member.guild.id) || []).filter(t => now - t < 20000);
+  const joins = (joinBursts.get(member.guild.id) || []).filter(t => now - t < raid.windowSeconds * 1000);
   joins.push(now);
   joinBursts.set(member.guild.id, joins);
-  if (joins.length >= 8 && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
+  const young = isYoungAccount(member.user.createdTimestamp, now, raid.minimumAccountAgeHours);
+  if (raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
     raidAlertCooldown.set(member.guild.id, now);
-    await sendLog(member.guild, { content: '🚨 **Possible join raid detected**: ' + joins.length + ' members joined within 20 seconds. VANTA verification challenges are enabled. Please review new members and server permissions.' });
+    await sendLog(member.guild, { content: '🚨 **Raid protection alert**\n' + (joins.length >= raid.threshold ? joins.length + ' members joined within ' + raid.windowSeconds + ' seconds. ' : '') + (young ? 'New account detected: <@' + member.id + '> (account younger than ' + raid.minimumAccountAgeHours + ' hours).' : '') + '\nVANTA alerts staff but does not automatically punish members.' });
   }
-  const settings = getGuildSettings(member.guild.id);
   if (settings.autoroleRoleId) {
     const role = await member.guild.roles.fetch(settings.autoroleRoleId).catch(() => null);
     const botMember = member.guild.members.me;
@@ -212,6 +230,45 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
   await sendLog(member.guild, { content: `📥 **Member joined**: ${member.user.tag} (${member.id})` });
 });
+
+client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  const member = newState.member || oldState.member;
+  if (!member || member.user.bot) return;
+  const settings = getGuildSettings(member.guild.id);
+  if (newState.channelId && newState.channelId === settings.tempVoiceJoinChannelId) {
+    const category = settings.tempVoiceCategoryId ? await member.guild.channels.fetch(settings.tempVoiceCategoryId).catch(() => null) : null;
+    const prefix = settings.tempVoicePrefix || '➕・';
+    try {
+      const room = await member.guild.channels.create({
+        name: (prefix + member.user.username).slice(0, 100),
+        type: 2,
+        parent: category?.type === 4 ? category.id : null,
+        permissionOverwrites: [
+          { id: member.guild.roles.everyone.id, allow: ['ViewChannel', 'Connect', 'Speak'] },
+          { id: member.id, allow: ['ViewChannel', 'Connect', 'Speak', 'ManageChannels', 'MoveMembers'] }
+        ],
+        reason: 'VANTA temporary voice room for ' + member.user.tag
+      });
+      try {
+        await member.voice.setChannel(room);
+      } catch (moveError) {
+        await room.delete('Could not move room owner').catch(() => null);
+        throw moveError;
+      }
+      const latest = getGuildSettings(member.guild.id);
+      await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: [...new Set([...(latest.tempVoiceChannelIds || []), room.id])] });
+    } catch (error) {
+      logger.warn('Could not create temporary voice room', { guildId: member.guild.id, userId: member.id, error: error.message });
+    }
+  }
+  const oldChannel = oldState.channel;
+  if (oldChannel && (settings.tempVoiceChannelIds || []).includes(oldChannel.id) && oldChannel.members.size === 0) {
+    await oldChannel.delete('VANTA temporary voice room is empty').catch(() => null);
+    const latest = getGuildSettings(member.guild.id);
+    await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: (latest.tempVoiceChannelIds || []).filter(id => id !== oldChannel.id) });
+  }
+});
+
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   const settings = getGuildSettings(newMember.guild.id);
   if (!settings.verifiedRoleId || !settings.unverifiedRoleId) return;

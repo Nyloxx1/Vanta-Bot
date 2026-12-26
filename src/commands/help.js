@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
+import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 
 const GROUPS = {
   'Getting started': ['help','vanta','ping','botinfo','serverinfo','userinfo','avatar'],
@@ -11,23 +11,49 @@ const GROUPS = {
 
 export const data = new SlashCommandBuilder()
   .setName('help')
-  .setDescription('Browse VANTA commands by category.')
-  .addStringOption(option => option.setName('category').setDescription('Show one command category').setRequired(false)
-    .addChoices(...Object.keys(GROUPS).map(name => ({ name, value: name }))));
+  .setDescription('Browse VANTA commands using interactive category buttons.');
+
+function categoryEmbed(name, client) {
+  const commands = GROUPS[name]
+    .map(commandName => client.commands.get(commandName))
+    .filter(Boolean)
+    .map(command => '**/' + command.data.name + '** — ' + command.data.description);
+  return new EmbedBuilder()
+    .setColor(0x9B6DFF)
+    .setTitle('VANTA • ' + name)
+    .setDescription(commands.join('\n') || 'No commands are currently available in this category.')
+    .setFooter({ text: client.commands.size + ' commands loaded • Select another category below' });
+}
+
+function categoryRows(active, client) {
+  const names = Object.keys(GROUPS);
+  return [names.slice(0, 5), names.slice(5)].filter(row => row.length).map(namesInRow =>
+    new ActionRowBuilder().addComponents(namesInRow.map(name =>
+      new ButtonBuilder()
+        .setCustomId('vanta:help:category:' + name)
+        .setLabel(name)
+        .setStyle(name === active ? ButtonStyle.Primary : ButtonStyle.Secondary)
+        .setDisabled(name === active)
+    ))
+  );
+}
 
 export async function execute(interaction, client) {
-  const selected = interaction.options.getString('category');
-  const groups = selected ? [[selected, GROUPS[selected]]] : Object.entries(GROUPS);
-  const embeds = groups.map(([name, commandNames]) => {
-    const commands = commandNames
-      .map(commandName => client.commands.get(commandName))
-      .filter(Boolean)
-      .map(command => `**/${command.data.name}** — ${command.data.description}`);
-    return new EmbedBuilder()
-      .setColor(0x9B6DFF)
-      .setTitle(`VANTA • ${name}`)
-      .setDescription(commands.join('\n') || 'No commands are currently available in this category.');
+  const first = Object.keys(GROUPS)[0];
+  await interaction.reply({
+    content: 'Choose a category to browse VANTA commands. This menu is only visible to you.',
+    embeds: [categoryEmbed(first, client)],
+    components: categoryRows(first, client),
+    ephemeral: true,
   });
-  if (!selected) embeds[0].setFooter({ text: `${client.commands.size} commands loaded • Use /vanta to search by name` });
-  await interaction.reply({ embeds, ephemeral: true });
+}
+
+export async function handleComponent(interaction, client) {
+  const selected = interaction.customId.split(':').slice(3).join(':');
+  if (!Object.hasOwn(GROUPS, selected)) return interaction.reply({ content: 'That help category is no longer available. Run /help again.', ephemeral: true });
+  await interaction.update({
+    content: 'Choose a category to browse VANTA commands. This menu is only visible to you.',
+    embeds: [categoryEmbed(selected, client)],
+    components: categoryRows(selected, client),
+  });
 }

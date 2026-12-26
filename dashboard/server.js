@@ -1,35 +1,28 @@
 import 'dotenv/config';
 import express from 'express';
 import session from 'express-session';
+import fileStoreFactory from 'session-file-store';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 
 const app = express();
-const port = Number(process.env.DASHBOARD_PORT || 3001);
+const port = Number(process.env.PORT || process.env.DASHBOARD_PORT || 3001);
+const host = process.env.HOST || '0.0.0.0';
 const clientId = process.env.DISCORD_CLIENT_ID;
 const clientSecret = process.env.DASHBOARD_CLIENT_SECRET;
 const redirectUri = process.env.DASHBOARD_REDIRECT_URI || `http://localhost:${port}/api/auth/callback`;
 const sessionSecret = process.env.SESSION_SECRET;
 const isProduction = process.env.NODE_ENV === 'production';
 const root = dirname(fileURLToPath(import.meta.url));
-
-if (!clientId || !clientSecret || !sessionSecret) {
-  console.error('Dashboard needs DISCORD_CLIENT_ID, DASHBOARD_CLIENT_SECRET and SESSION_SECRET in .env.');
-  process.exit(1);
-}
+const dataDir = join(root, '..', 'data');
+const sessionDir = join(dataDir, 'sessions');
+const FileStore = fileStoreFactory(session);
 
 app.disable('x-powered-by');
 app.set('trust proxy', isProduction ? 1 : false);
 app.use(express.json({ limit: '32kb' }));
-app.use(session({
-  name: 'vanta.sid',
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: isProduction, maxAge: 1000 * 60 * 60 * 8 },
-}));
 
 function requireLogin(req, res, next) {
   if (!req.session.user) return res.status(401).json({ error: 'Login required.' });
@@ -91,12 +84,7 @@ app.get('/api/auth/callback', async (req, res) => {
         const permissions = BigInt(guild.permissions ?? '0');
         return (permissions & 0x8n) === 0x8n || (permissions & 0x20n) === 0x20n;
       })
-      .map((guild) => ({
-        id: guild.id,
-        name: guild.name,
-        icon: guild.icon,
-        owner: Boolean(guild.owner),
-      }));
+      .map((guild) => ({ id: guild.id, name: guild.name, icon: guild.icon, owner: Boolean(guild.owner) }));
 
     req.session.user = {
       id: user.id,
@@ -135,4 +123,23 @@ if (existsSync(dist)) {
   app.get(/.*/, (_req, res) => res.sendFile(join(dist, 'index.html')));
 }
 
-app.listen(port, () => console.log(`VANTA dashboard API listening on http://localhost:${port}`));
+export function startDashboard() {
+  if (!clientId || !clientSecret || !sessionSecret) {
+    console.warn('[dashboard] Disabled: set DISCORD_CLIENT_ID, DASHBOARD_CLIENT_SECRET and SESSION_SECRET to enable it.');
+    return null;
+  }
+  mkdirSync(sessionDir, { recursive: true });
+  app.use(session({
+    name: 'vanta.sid',
+    secret: sessionSecret,
+    store: new FileStore({ path: sessionDir, ttl: 60 * 60 * 8, retries: 0, reapInterval: 60 * 60 }),
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: isProduction, maxAge: 1000 * 60 * 60 * 8 },
+  }));
+  return app.listen(port, host, () => {
+    console.log(`[dashboard] Listening on http://${host}:${port}`);
+  });
+}
+
+if (process.env.DASHBOARD_STANDALONE === 'true') startDashboard();

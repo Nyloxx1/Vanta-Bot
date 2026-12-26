@@ -45,7 +45,7 @@ export function getCases(guildId, userId) {
   return state.cases.filter((item) => item.guildId === guildId && (!userId || item.userId === userId));
 }
 export function getGuildSettings(guildId) {
-  state.settings[guildId] ??= { automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] }, logChannelId: null, welcomeChannelId: null, welcomeMessage: 'Welcome {user} to **{server}**!' };
+  state.settings[guildId] ??= { automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] }, logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null, welcomeMessage: 'Welcome {user} to **{server}**!' };
   return state.settings[guildId];
 }
 export async function updateGuildSettings(guildId, patch) {

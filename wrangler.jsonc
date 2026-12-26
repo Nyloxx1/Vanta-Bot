@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vanta-dashboard",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-26",
+  "assets": {
+    "directory": "./dashboard/client/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "VANTA_DB",
+      "database_name": "vanta-dashboard",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

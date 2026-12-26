@@ -1,99 +1,56 @@
 # VANTA
 
-VANTA is a modular all-in-one Discord community bot.
+VANTA is a modular all-in-one Discord community bot with an early multi-server dashboard foundation.
 
 ## Requirements
 - Node.js 20 or newer
 - A Discord application and bot from the Discord Developer Portal
 
-## Setup
-1. Clone or pull this repository.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env` and fill in the token, application ID and optional test guild ID.
-4. In the Discord Developer Portal, open **Bot → Privileged Gateway Intents** and enable **Server Members Intent** and **Message Content Intent**. These are required for welcome/join events, message logging and automod.
-5. Invite VANTA with the `bot` and `applications.commands` scopes. Grant the permissions needed by the modules you use; do not grant Administrator by default.
-6. Run `npm run commands:deploy`.
-7. Run `npm run dev`.
+## Local setup
+1. Clone the repository and run `npm install`.
+2. Copy `.env.example` to `.env` and fill in the bot token and application ID.
+3. In Discord Developer Portal → Bot → Privileged Gateway Intents, enable Server Members Intent and Message Content Intent.
+4. Invite VANTA with the `bot` and `applications.commands` scopes. Grant only the permissions required by the modules you use.
+5. Run `npm run commands:deploy` once to register slash commands.
+6. Run `npm run dev`.
 
-## Current command groups
+## Wispbyte deployment (bot + dashboard in one Node server)
+VANTA starts the Discord bot and the Express dashboard from the same Node.js process. This avoids running a second bot instance. The dashboard binds to `0.0.0.0` and uses Wispbyte's assigned `PORT` when available, falling back to `DASHBOARD_PORT`.
 
-### General and information
-`/ping`, `/botinfo`, `/help`, `/serverinfo`, `/userinfo`, `/avatar`
+1. Push/merge the dashboard branch, then connect the repository to your Wispbyte Node.js server or upload the project files.
+2. Use a Node.js 20+ Docker image.
+3. Ensure the server has a public web port allocated. If Wispbyte exposes it as `PORT`, VANTA reads it automatically; otherwise set `DASHBOARD_PORT` to the allocated port in Startup.
+4. Set these values in Wispbyte → your server → Startup → Environment Variables:
+   - `DISCORD_TOKEN` — your bot token
+   - `DISCORD_CLIENT_ID` — your Discord application ID
+   - `DASHBOARD_CLIENT_SECRET` — the OAuth2 client secret from the same Discord application
+   - `DASHBOARD_REDIRECT_URI` — `https://YOUR-PUBLIC-DASHBOARD-DOMAIN/api/auth/callback`
+   - `SESSION_SECRET` — a long random secret (32+ random bytes)
+   - `NODE_ENV` — `production`
+   - `LOG_LEVEL` — `info`
+5. In Discord Developer Portal → OAuth2 → Redirects, add the exact same HTTPS callback URL from step 4.
+6. Install dependencies and build the frontend:
+   ```sh
+   npm install
+   npm run dashboard:build
+   ```
+7. Set the Wispbyte startup command to `npm start` and start the server.
+8. Check the console for both `VANTA is online` and `[dashboard] Listening`. Visit the public dashboard URL and test Discord sign-in.
 
-### Moderation
-`/warn`, `/warnings`, `/clearwarnings`, `/timeout`, `/untimeout`, `/kick`, `/ban`, `/purge`, `/modlogs`
+Do not use `npm run dashboard:server` alongside `npm start` on the hosted instance: the bot process already starts the dashboard. The standalone dashboard command is for local dashboard-only testing.
 
-### Channel management
-`/slowmode`, `/lock`, `/unlock`
+### Storage and database
+- VANTA's current bot data remains in `data/store.json`; do not delete or replace this file during deployment.
+- Dashboard sessions are stored as files under `data/sessions`, so they survive normal process restarts as long as Wispbyte preserves the project files.
+- No database is required for this deployment. Back up the `data` folder and keep a copy outside the host.
+- A PostgreSQL/MariaDB migration can be added later if your plan includes a database. The current JSON store is still a small single-process store, not safe for multiple bot instances or concurrent writers.
 
-### Automod and setup
-`/automod`, `/filterword`, `/setlogs`, `/setwelcome`
+### Important hosting notes
+- Wispbyte's free servers have resource and inactivity limits; check your plan's RAM/disk limits. The dashboard and bot share the same Node process and memory.
+- Use a public HTTPS domain/subdomain for OAuth in production. Do not use localhost as the production redirect.
+- Keep all secrets in Startup environment variables, never in GitHub or source files.
+- Wispbyte free servers require periodic client-panel logins to remain active; check the provider's current rules.
 
-### Community
-`/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`
-
-## Automod
-Use `/automod` to enable/disable filtering, block Discord invite links, and set a mention limit. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
-
-## Logging and welcome messages
-Use `/setlogs` to choose the channel for deleted/edited message and member join/leave logs, plus automod actions. Use `/setwelcome` to configure a welcome channel and message. Supported placeholders are `{user}`, `{server}`, and `{count}`.
-
-## Persistence and safety
-- Warnings, moderation cases and per-server settings are stored in `data/store.json`.
-- Back up the data folder if you need to preserve records.
-- Keep credentials in local `.env`; never commit tokens.
-- Moderation commands use Discord permission gates and check bot hierarchy where applicable.
-- Server settings are isolated by guild ID.
-- Economy, inventory and trading are not enabled yet; they need transactional storage to prevent duplication and race conditions.
-
-## Remaining roadmap
-1. Role menus, autoroles, tickets, giveaways and temporary voice channels.
-2. Economy, inventory, collectibles, pets, crafting and games.
-3. Express API and Discord OAuth2 web dashboard.
-4. Automated tests, hardening, database migration and persistent hosting.
-
-VANTA currently runs locally. Your PC must remain on and connected for the bot to stay online.
-
-
-## Added feature modules
-
-### Economy and collectibles
-- `/balance`, `/daily`, `/work`, `/pay`, `/shop`, `/buy`, `/inventory`, `/pet`, `/leaderboard`
-- Each server has its own V-Coins and inventory. New accounts start with 100 V-Coins.
-- Shop collectibles currently include Void Crystal, Neon Token, Shadow Fragment, Phantom Mask and VANTA Core.
-- Companion choices: Byte the Fox, Pip the Cat, Moss the Slime and Scout the Owl.
-
-### Progression and fun
-- `/rank` tracks XP earned by chatting (15–25 XP, with a one-minute per-member cooldown).
-- `/coinflip`, `/dice`, `/choose`, `/rps`
-
-### Community tools
-- `/remind` schedules a reminder while the bot is online.
-- `/birthday` saves a month/day for a member.
-- `/giveaway` starts a reaction-entry giveaway and automatically selects a winner when it ends.
-- `/ticket` and `/ticket-close` create and close private support channels.
-
-### Important limitations
-- JSON storage is suitable for a small single-PC setup, not heavy multi-instance hosting. Back up `data/store.json`.
-- Reminders and giveaway timers are processed by the running bot; keep the PC and bot process online.
-- Birthday dates are stored, but automatic birthday announcements are not yet implemented.
-- Trading, crafting, pet progression, role menus, dashboard/OAuth, PostgreSQL migration and automated integration tests remain future work.
-
-
-## VANTA dashboard (early foundation)
-The repository now includes the first dashboard milestone: a minimal React/Vite interface, an Express API, Discord OAuth2 sign-in, and a multi-server picker. The server list is limited to guilds where the signed-in user has Manage Server or Administrator permissions. Server data is not yet editable from the dashboard; management modules are being added in later milestones.
-
-### Dashboard setup
-1. In the Discord Developer Portal, open your VANTA application and copy its OAuth2 client secret.
-2. Add `DASHBOARD_CLIENT_SECRET` and a long random `SESSION_SECRET` to your local `.env`. Do not commit `.env`.
-3. Add this exact redirect URL under OAuth2 → Redirects: `http://localhost:3001/api/auth/callback`.
-4. Run `npm install`.
-5. In one terminal run `npm run dashboard:server`.
-6. In a second terminal run `npm run dashboard:client`.
-7. Open `http://localhost:5173` and choose **Continue with Discord**.
-
-The dashboard API runs on port 3001 and the Vite development site on port 5173. The API uses an in-memory session store for local development; configure a persistent session store and HTTPS before public production hosting. Discord OAuth secrets remain on the server and are never sent to the browser.
-
-### Dashboard status
-- Implemented: Discord OAuth2 login, state validation, logout, authenticated session, manageable-server discovery, minimal dark interface and server selection.
-- Not implemented yet: editable server settings, moderation controls, economy pages, persistent dashboard sessions, PostgreSQL, role/channel management UI, production hosting.
+## Dashboard status
+Implemented: Discord OAuth2 login, OAuth state validation, logout, persistent file-backed sessions, manageable-server discovery, responsive dark interface and server selection.
+Not implemented yet: editable server settings, moderation controls, economy pages, PostgreSQL/MariaDB integration, role/channel management UI, production testing on Wispbyte.

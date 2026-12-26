@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 export const data = new SlashCommandBuilder().setName('vanta').setDescription('Find VANTA commands with autocomplete').addStringOption(o => o.setName('command').setDescription('Search for a command').setRequired(true).setAutocomplete(true));
 export async function autocomplete(interaction, client) {
-  const query = interaction.options.getFocused().toLowerCase().replace(/^\\//, '');
+  const query = interaction.options.getFocused().toLowerCase().replaceAll('/', '');
   const names = [...client.commands.values()].map(c => ({ name: c.data.name, description: c.data.description }));
   const scored = names.map(c => ({ ...c, score: similarity(query, c.name) })).filter(c => !query || c.name.includes(query) || c.score >= 0.35).sort((a,b) => b.score-a.score || a.name.localeCompare(b.name)).slice(0,25);
   await interaction.respond(scored.map(c => ({ name: '/'+c.name+' — '+c.description.slice(0,65), value:c.name })));

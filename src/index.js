@@ -1,7 +1,6 @@
 import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
-import { startDashboard } from '../dashboard/server.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway } from './lib/store.js';
 
@@ -192,7 +191,6 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 await loadStore();
 await loadCommands();
-startDashboard();
 setInterval(async () => {
   for (const reminder of getDueReminders()) {
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);

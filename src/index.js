@@ -261,36 +261,6 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   }
 });
 
-client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
-  const member = newState.member || oldState.member;
-  if (!member || member.user.bot) return;
-  const settings = getGuildSettings(member.guild.id);
-  if (newState.channelId && newState.channelId === settings.tempVoiceJoinChannelId) {
-    const category = settings.tempVoiceCategoryId ? await member.guild.channels.fetch(settings.tempVoiceCategoryId).catch(() => null) : null;
-    const prefix = settings.tempVoicePrefix || '➕・';
-    try {
-      const room = await member.guild.channels.create({
-        name: (prefix + member.user.username).slice(0, 100),
-        type: 2,
-        parent: category?.type === 4 ? category.id : null,
-        permissionOverwrites: [
-          { id: member.guild.roles.everyone.id, allow: ['ViewChannel', 'Connect', 'Speak'] },
-          { id: member.id, allow: ['ViewChannel', 'Connect', 'Speak', 'ManageChannels', 'MoveMembers'] }
-        ],
-        reason: 'VANTA temporary voice room for ' + member.user.tag
-      });
-      await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: [...new Set([...(settings.tempVoiceChannelIds || []), room.id])] });
-      await member.voice.setChannel(room).catch(async () => { await room.delete('Could not move room owner').catch(() => null); });
-    } catch (error) {
-      logger.warn('Could not create temporary voice room', { guildId: member.guild.id, userId: member.id, error: error.message });
-    }
-  }
-  const oldChannel = oldState.channel;
-  if (oldChannel && (settings.tempVoiceChannelIds || []).includes(oldChannel.id) && oldChannel.members.size === 0) {
-    await oldChannel.delete('VANTA temporary voice room is empty').catch(() => null);
-    await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: (settings.tempVoiceChannelIds || []).filter(id => id !== oldChannel.id) });
-  }
-});
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   const settings = getGuildSettings(newMember.guild.id);
   if (!settings.verifiedRoleId || !settings.unverifiedRoleId) return;

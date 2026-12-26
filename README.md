@@ -53,3 +53,28 @@ Use `/setlogs` to choose the channel for deleted/edited message and member join/
 4. Automated tests, hardening, database migration and persistent hosting.
 
 VANTA currently runs locally. Your PC must remain on and connected for the bot to stay online.
+
+
+## Added feature modules
+
+### Economy and collectibles
+- `/balance`, `/daily`, `/work`, `/pay`, `/shop`, `/buy`, `/inventory`, `/pet`, `/leaderboard`
+- Each server has its own V-Coins and inventory. New accounts start with 100 V-Coins.
+- Shop collectibles currently include Void Crystal, Neon Token, Shadow Fragment, Phantom Mask and VANTA Core.
+- Companion choices: Byte the Fox, Pip the Cat, Moss the Slime and Scout the Owl.
+
+### Progression and fun
+- `/rank` tracks XP earned by chatting (15–25 XP, with a one-minute per-member cooldown).
+- `/coinflip`, `/dice`, `/choose`, `/rps`
+
+### Community tools
+- `/remind` schedules a reminder while the bot is online.
+- `/birthday` saves a month/day for a member.
+- `/giveaway` starts a reaction-entry giveaway and automatically selects a winner when it ends.
+- `/ticket` and `/ticket-close` create and close private support channels.
+
+### Important limitations
+- JSON storage is suitable for a small single-PC setup, not heavy multi-instance hosting. Back up `data/store.json`.
+- Reminders and giveaway timers are processed by the running bot; keep the PC and bot process online.
+- Birthday dates are stored, but automatic birthday announcements are not yet implemented.
+- Trading, crafting, pet progression, role menus, dashboard/OAuth, PostgreSQL migration and automated integration tests remain future work.

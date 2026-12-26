@@ -15,7 +15,6 @@ async function files(dir) {
 const targets = [
   ...(await files('src')),
   ...(await files('scripts')),
-  ...(await files('dashboard')),
 ];
 let failed = false;
 for (const file of targets) {
@@ -23,4 +22,4 @@ for (const file of targets) {
   if (result.status !== 0) failed = true;
 }
 if (failed) process.exit(1);
-console.log('Syntax check passed for ' + targets.length + ' JavaScript files.');
+console.log('Syntax check passed for ' + targets.length + ' bot JavaScript files.');

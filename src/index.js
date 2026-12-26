@@ -1,9 +1,8 @@
 import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
-import { startDashboard } from '../dashboard/server.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced } from './lib/store.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -21,14 +20,29 @@ const raidAlertCooldown = new Map();
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
   for (const file of files) {
-    const command = await import(new URL(`./commands/${file}`, import.meta.url));
-    if (!command.data?.name || typeof command.execute !== 'function') {
-      logger.warn('Skipping invalid command module', { file });
-      continue;
+    try {
+      const command = await import(new URL(`./commands/${file}`, import.meta.url));
+      if (!command.data?.name || typeof command.execute !== 'function') {
+        logger.warn('Skipping invalid command module', { file });
+        continue;
+      }
+      if (client.commands.has(command.data.name)) {
+        logger.warn('Skipping duplicate command name', { file, name: command.data.name });
+        continue;
+      }
+      client.commands.set(command.data.name, command);
+      logger.info('Loaded command', { name: command.data.name });
+    } catch (error) {
+      logger.error('Could not load command module; continuing with other commands', {
+        file,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
-    client.commands.set(command.data.name, command);
-    logger.info('Loaded command', { name: command.data.name });
   }
+}
+function matchesBlockedWord(content, word) {
+  if (word.includes(' ')) return content.includes(word);
+  return content.split(/[^\p{L}\p{N}_]+/u).includes(word);
 }
 function commandSimilarity(a,b) {
   const row=Array.from({length:b.length+1},(_,i)=>i);
@@ -118,27 +132,40 @@ client.on(Events.MessageCreate, async (message) => {
       if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use `/vanta` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
     }
   }
+  const settings = getGuildSettings(message.guild.id).automod;
+  const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
+  if (settings.enabled && !canBypassAutomod) {
+    const content = message.content.toLowerCase();
+    let reason = null;
+    if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
+    if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
+    if (!reason && settings.blockedWords.some((word) => matchesBlockedWord(content, word))) reason = 'Filtered word';
+    const key = `${message.guild.id}:${message.author.id}`;
+    const now = Date.now();
+    const previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
+    previous.push(now);
+    recentMessages.set(key, previous);
+    if (!reason && previous.length > settings.maxMessages) reason = 'Message spam';
+    if (recentMessages.size > 10000) {
+      for (const [entry, times] of recentMessages) if (!times.length || now - times[times.length - 1] > 60000) recentMessages.delete(entry);
+    }
+    if (reason) {
+      await message.delete().catch(() => null);
+      await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
+      await sendLog(message.guild, { content: `🛡️ **Automod action**\nMember: <@${message.author.id}>\nReason: ${reason}\nChannel: <#${message.channel.id}>` });
+      return;
+    }
+  }
   const xpKey = message.guild.id + ':' + message.author.id;
   if (!xpCooldown.has(xpKey) || Date.now() - xpCooldown.get(xpKey) > 60000) {
     xpCooldown.set(xpKey, Date.now());
     const result = await addXp(message.guild.id, message.author.id, 15 + Math.floor(Math.random() * 11));
     if (result.gained) await message.channel.send('🎉 <@' + message.author.id + '> reached **level ' + result.level + '**!').catch(() => null);
   }
-  const settings = getGuildSettings(message.guild.id).automod;
-  if (!settings.enabled) return;
-  const content = message.content.toLowerCase();
-  let reason = null;
-  if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
-  if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
-  if (!reason && settings.blockedWords.some((word) => content.includes(word))) reason = 'Filtered word';
-  const key = `${message.guild.id}:${message.author.id}`;
-  const now = Date.now(), previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
-  previous.push(now); recentMessages.set(key, previous);
-  if (!reason && previous.length > settings.maxMessages) reason = 'Message spam';
-  if (!reason) return;
-  await message.delete().catch(() => null);
-  await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
-  await sendLog(message.guild, { content: `🛡️ **Automod action**\nMember: <@${message.author.id}>\nReason: ${reason}\nChannel: <#${message.channel.id}>` });
+  if (xpCooldown.size > 20000) {
+    const now = Date.now();
+    for (const [entry, timestamp] of xpCooldown) if (now - timestamp > 3600000) xpCooldown.delete(entry);
+  }
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
@@ -151,6 +178,13 @@ client.on(Events.GuildMemberAdd, async (member) => {
     await sendLog(member.guild, { content: '🚨 **Possible join raid detected**: ' + joins.length + ' members joined within 20 seconds. VANTA verification challenges are enabled. Please review new members and server permissions.' });
   }
   const settings = getGuildSettings(member.guild.id);
+  if (settings.autoroleRoleId) {
+    const role = await member.guild.roles.fetch(settings.autoroleRoleId).catch(() => null);
+    const botMember = member.guild.members.me;
+    if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
+      await member.roles.add(role, 'VANTA automatic member role').catch(error => logger.warn('Could not assign automatic member role', { guildId: member.guild.id, userId: member.id, error: error.message }));
+    }
+  }
   if (settings.unverifiedRoleId) {
     const unverifiedRole = await member.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
     const botMember = member.guild.members.me;
@@ -192,12 +226,22 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 await loadStore();
 await loadCommands();
-startDashboard();
 setInterval(async () => {
   for (const reminder of getDueReminders()) {
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
     await removeReminder(reminder.id);
+  }
+  const nowDate = new Date();
+  const birthdayDate = nowDate.toISOString().slice(5, 10);
+  const birthdayDateKey = nowDate.toISOString().slice(0, 10);
+  for (const birthday of getBirthdaysToday(birthdayDate)) {
+    const settings = getGuildSettings(birthday.guildId);
+    if (!settings.birthdayChannelId || hasBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey)) continue;
+    const channel = await client.channels.fetch(settings.birthdayChannelId).catch(() => null);
+    if (!channel?.isTextBased()) continue;
+    const sent = await channel.send({ content: '🎂 Happy birthday, <@' + birthday.userId + '>! The VANTA community wishes you an awesome day!', allowedMentions: { users: [birthday.userId] } }).catch(() => null);
+    if (sent) await markBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey);
   }
   for (const guild of client.guilds.cache.values()) {
     for (const giveaway of getGiveaways(guild.id).filter(g => g.endsAt <= Date.now())) {

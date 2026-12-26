@@ -223,7 +223,11 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 await loadStore();
 await loadCommands();
+let backgroundTaskRunning = false;
 setInterval(async () => {
+  if (backgroundTaskRunning) return;
+  backgroundTaskRunning = true;
+  try {
   for (const reminder of getDueReminders()) {
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
@@ -251,6 +255,12 @@ setInterval(async () => {
       await endGiveaway(giveaway.id, winner?.id ?? null);
       if (channel?.isTextBased()) await channel.send(winner ? '🎊 Congratulations ' + winner + '! You won **' + giveaway.prize + '**.' : 'The giveaway for **' + giveaway.prize + '** ended with no entries.').catch(() => null);
     }
+  }
+
+  } catch (error) {
+    logger.error('Background task failed', { error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    backgroundTaskRunning = false;
   }
 }, 15000);
 for (const signal of ['SIGINT', 'SIGTERM']) {

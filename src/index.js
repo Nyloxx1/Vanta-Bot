@@ -1,6 +1,7 @@
 import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
+import { matchesBlockedWord } from './lib/automod.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced } from './lib/store.js';
 
@@ -39,10 +40,6 @@ async function loadCommands() {
       });
     }
   }
-}
-function matchesBlockedWord(content, word) {
-  if (word.includes(' ')) return content.includes(word);
-  return content.split(/[^\p{L}\p{N}_]+/u).includes(word);
 }
 function commandSimilarity(a,b) {
   const row=Array.from({length:b.length+1},(_,i)=>i);

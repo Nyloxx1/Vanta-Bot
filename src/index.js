@@ -2,7 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway } from './lib/store.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -12,6 +12,7 @@ const client = new Client({ intents: [
 ] });
 client.commands = new Collection();
 const recentMessages = new Map();
+const xpCooldown = new Map();
 
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
@@ -52,6 +53,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || !message.member) return;
+  const xpKey = message.guild.id + ':' + message.author.id;
+  if (!xpCooldown.has(xpKey) || Date.now() - xpCooldown.get(xpKey) > 60000) {
+    xpCooldown.set(xpKey, Date.now());
+    const result = await addXp(message.guild.id, message.author.id, 15 + Math.floor(Math.random() * 11));
+    if (result.gained) await message.channel.send('🎉 <@' + message.author.id + '> reached **level ' + result.level + '**!').catch(() => null);
+  }
   const settings = getGuildSettings(message.guild.id).automod;
   if (!settings.enabled) return;
   const content = message.content.toLowerCase();
@@ -96,6 +103,25 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 await loadStore();
 await loadCommands();
+setInterval(async () => {
+  for (const reminder of getDueReminders()) {
+    const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
+    if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
+    await removeReminder(reminder.id);
+  }
+  for (const guild of client.guilds.cache.values()) {
+    for (const giveaway of getGiveaways(guild.id).filter(g => g.endsAt <= Date.now())) {
+      const channel = await guild.channels.fetch(giveaway.channelId).catch(() => null);
+      const message = channel?.isTextBased() ? await channel.messages.fetch(giveaway.id).catch(() => null) : null;
+      const reaction = message?.reactions.cache.get('🎉');
+      const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
+      const entrants = users ? [...users.values()].filter(u => !u.bot) : [];
+      const winner = entrants.length ? entrants[Math.floor(Math.random() * entrants.length)] : null;
+      await endGiveaway(giveaway.id, winner?.id ?? null);
+      if (channel?.isTextBased()) await channel.send(winner ? '🎊 Congratulations ' + winner + '! You won **' + giveaway.prize + '**.' : 'The giveaway for **' + giveaway.prize + '** ended with no entries.').catch(() => null);
+    }
+  }
+}, 15000);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     logger.info('Shutting down VANTA', { signal });

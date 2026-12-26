@@ -12,7 +12,13 @@ export async function addWarning(e){const k=e.guildId+':'+e.userId;state.warning
 export async function clearWarnings(g,u){const k=g+':'+u,n=state.warnings[k]?.length??0;delete state.warnings[k];await saveStore();return n;}
 export async function addCase(e){state.cases.push(e);await saveStore();}
 export function getCases(g,u){return state.cases.filter(x=>x.guildId===g&&(!u||x.userId===u));}
-export function getGuildSettings(g){state.settings[g]??={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};return state.settings[g];}
+export function getGuildSettings(g){
+ const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
+ const existing=state.settings[g]??{};
+ state.settings[g]={...defaults,...existing,automod:{...defaults.automod,...(existing.automod??{})}};
+ if(!Array.isArray(state.settings[g].automod.blockedWords))state.settings[g].automod.blockedWords=[];
+ return state.settings[g];
+}
 export async function updateGuildSettings(g,p){const c=getGuildSettings(g);state.settings[g]={...c,...p,automod:{...c.automod,...(p.automod??{})}};await saveStore();return state.settings[g];}
 function account(g,u){const k=g+':'+u;state.economy[k]??={coins:100,inventory:{},lastDaily:0,lastWork:0,pet:null};return state.economy[k];}
 export function getAccount(g,u){return account(g,u);}

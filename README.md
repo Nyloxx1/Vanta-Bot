@@ -1,6 +1,6 @@
 # VANTA
 
-VANTA is a modular, all-in-one Discord community bot. The first milestone is a reliable local bot with slash commands; moderation, community tools, economy/collectibles and a web dashboard will be added in stages.
+VANTA is a modular, all-in-one Discord community bot with a dark purple identity.
 
 ## Requirements
 - Node.js 20 or newer
@@ -9,30 +9,40 @@ VANTA is a modular, all-in-one Discord community bot. The first milestone is a r
 ## Setup
 1. Clone this repository.
 2. Run `npm install`.
-3. Copy `.env.example` to `.env`.
-4. Fill in `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`. Optionally set `DISCORD_GUILD_ID` to your test server ID.
-5. Invite the bot using the `bot` and `applications.commands` scopes. Grant only the permissions required by enabled features.
+3. Copy `.env.example` to `.env` in the project root.
+4. Fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and your test server's `DISCORD_GUILD_ID`.
+5. Invite with the `bot` and `applications.commands` scopes. Grant only permissions required by the commands you plan to use.
 6. Run `npm run commands:deploy`.
 7. Run `npm run dev`.
 
-## Current commands
-- `/ping` — check response time and Discord API latency.
-- `/botinfo` — show runtime and bot information.
+## Implemented commands
+- `/ping` — response and Discord API latency.
+- `/botinfo` — bot runtime and server information.
+- `/help` — list loaded commands.
+- `/serverinfo` — server overview.
+- `/userinfo` — member account and role details.
+- `/avatar` — display a user's avatar.
+- `/warn` and `/warnings` — issue and view persistent warnings.
+- `/timeout` — timeout a member.
+- `/kick` — kick a member.
+- `/ban` — ban a user.
+- `/purge` — bulk-delete recent messages.
 
-## Project principles
-- Keep secrets in local environment variables; never commit tokens.
-- Check both user and bot permissions before moderation actions.
-- Isolate all server-specific data by guild ID.
-- Use database transactions for economy, inventory and trading.
-- Build features as separate modules with tests and clear error handling.
-- Do not claim a feature is implemented until it works end-to-end.
+Warnings and moderation case records are stored in a local `data/store.json` file created on first run. Back up this file if you need to preserve the records. Do not commit secrets or personal server data.
+
+## Safety and design
+- Keep credentials in local `.env`; never commit tokens.
+- Moderation commands have Discord permission gates and check whether VANTA can act on the target.
+- Server data is keyed by guild ID.
+- Economy, inventory and trading must use atomic database transactions before those systems are enabled.
+- Features are added in tested stages; a roadmap item is not an implemented feature.
 
 ## Roadmap
-1. Bot foundation and command registry.
-2. Moderation and audit logging.
-3. Community tools and automod.
-4. Economy, inventory, collectibles, pets and games.
+1. Foundation, command loader and persistent moderation records.
+2. Remaining moderation tools, audit logging and automod.
+3. Welcome/goodbye, roles, tickets, polls, suggestions and giveaways.
+4. Economy, inventory, collectibles, pets, crafting and games.
 5. Express API and Discord OAuth2 dashboard.
-6. Testing, documentation and production hosting.
+6. Automated tests, hardening and production hosting.
 
 VANTA currently runs locally. Your PC must remain on and connected for the bot to stay online.

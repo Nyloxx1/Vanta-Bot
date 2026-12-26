@@ -14,7 +14,9 @@
     "check": "node scripts/check.js",
     "dashboard:server": "node dashboard/server.js",
     "dashboard:client": "vite --config dashboard/client/vite.config.js",
-    "dashboard:build": "vite build --config dashboard/client/vite.config.js"
+    "dashboard:build": "vite build --config dashboard/client/vite.config.js",
+    "deploy": "npm run dashboard:build && wrangler deploy",
+    "preview": "npm run dashboard:build && wrangler dev"
   },
   "dependencies": {
     "discord.js": "^14.19.3",
@@ -27,6 +29,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "vite": "^6.3.5",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "wrangler": "^4.177.0"
   }
 }

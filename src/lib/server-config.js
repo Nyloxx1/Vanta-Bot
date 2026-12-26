@@ -26,11 +26,12 @@ export function buildPermissionPlan(guild,s){
   const current=id=>c.permissionOverwrites.cache.get(id); const e=current(guild.roles.everyone.id),v=current(verified.id),u=current(unverified.id);
   const allow=(o)=>new PermissionsBitField(o?.allow.bitfield??0n),deny=(o)=>new PermissionsBitField(o?.deny.bitfield??0n);
   const entry=kind==='entry';
-  const overwrites=[
-   {id:guild.roles.everyone.id,allow:entry?allow(e).add(VIEW).bitfield:allow(e).remove(VIEW).bitfield,deny:entry?deny(e).remove(VIEW).bitfield:deny(e).add(VIEW).bitfield},
-   {id:verified.id,allow:allow(v).add(VIEW).bitfield,deny:deny(v).remove(VIEW).bitfield},
-   {id:unverified.id,allow:entry?allow(u).add(VIEW).bitfield:allow(u).remove(VIEW).bitfield,deny:entry?deny(u).remove(VIEW).bitfield:deny(u).add(VIEW).bitfield}
-  ];
+  const overwriteMap=new Map(c.permissionOverwrites.cache.map(o=>[o.id,{id:o.id,type:o.type,allow:o.allow.bitfield,deny:o.deny.bitfield}]));
+  const setView=(id,visible)=>{const prior=overwriteMap.get(id)||{id,type:0,allow:0n,deny:0n};const a=new PermissionsBitField(prior.allow),d=new PermissionsBitField(prior.deny);if(visible){a.add(VIEW);d.remove(VIEW);}else{a.remove(VIEW);d.add(VIEW);}overwriteMap.set(id,{...prior,allow:a.bitfield,deny:d.bitfield});};
+  setView(guild.roles.everyone.id,entry);
+  setView(verified.id,true);
+  setView(unverified.id,entry);
+  const overwrites=[...overwriteMap.values()].map(o=>({id:o.id,type:o.type,allow:o.allow,deny:o.deny}));
   changes.push({channel:c,before:snapshot(c),overwrites,kind});
  } return changes;
 }

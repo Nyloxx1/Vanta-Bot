@@ -43,6 +43,25 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && interaction.customId === 'vanta_verify') {
+    if (!interaction.guild || !interaction.member) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
+    const settings = getGuildSettings(interaction.guildId);
+    if (!settings.verificationRoleId) return interaction.reply({ content: 'Verification is not configured yet. Ask a server administrator.', ephemeral: true });
+    const role = await interaction.guild.roles.fetch(settings.verificationRoleId).catch(() => null);
+    if (!role) return interaction.reply({ content: 'The verification role no longer exists. Ask an administrator to set verification up again.', ephemeral: true });
+    const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    if (!member) return interaction.reply({ content: 'I could not find your server membership. Please try again.', ephemeral: true });
+    if (member.roles.cache.has(role.id)) return interaction.reply({ content: 'You are already verified. You have the required role!', ephemeral: true });
+    if (role.position >= interaction.guild.members.me.roles.highest.position) return interaction.reply({ content: 'I cannot assign that role because it is above or equal to my highest role. Ask an administrator to move my role higher.', ephemeral: true });
+    try {
+      await member.roles.add(role, 'Passed VANTA button verification');
+      await interaction.reply({ content: '✅ You are verified! You have been given **' + role.name + '**.', ephemeral: true });
+    } catch (error) {
+      logger.warn('Verification role assignment failed', { guildId: interaction.guildId, userId: interaction.user.id, error: error.message });
+      await interaction.reply({ content: 'I could not give you the verification role. Please tell a moderator to check my **Manage Roles** permission and role position.', ephemeral: true });
+    }
+    return;
+  }
   if (interaction.isAutocomplete()) {
     const command = client.commands.get(interaction.commandName);
     if (command?.autocomplete) { try { await command.autocomplete(interaction, client); } catch (error) { logger.warn('Autocomplete failed', { command: interaction.commandName, error: error.message }); } }

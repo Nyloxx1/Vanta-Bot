@@ -40,6 +40,10 @@ async function loadCommands() {
     }
   }
 }
+function matchesBlockedWord(content, word) {
+  if (word.includes(' ')) return content.includes(word);
+  return content.split(/[^\\p{L}\\p{N}_]+/u).includes(word);
+}
 function commandSimilarity(a,b) {
   const row=Array.from({length:b.length+1},(_,i)=>i);
   for(let i=1;i<=a.length;i++){let prev=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const old=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=old;}}
@@ -125,7 +129,28 @@ client.on(Events.MessageCreate, async (message) => {
     const typed = typoInput[1].toLowerCase();
     if (!client.commands.has(typed)) {
       const suggestions = [...client.commands.keys()].map(name => ({ name, score: commandSimilarity(typed, name) })).filter(x => x.score >= 0.45).sort((a,b) => b.score-a.score).slice(0,3);
-      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mean '+suggestions.map(x => '**/'+x.name+'**').join(', ')+'? Use `/vanta` to search commands.', allowedMentions: { repliedUser: false } }).catch(() => null);
+      if (suggestions.length) await message.reply({ content: '🔎 I could not find **/'+typed+'**. Did you mea  const settings = getGuildSettings(message.guild.id).automod;
+  const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
+  if (settings.enabled && !canBypassAutomod) {
+    const content = message.content.toLowerCase();
+    let reason = null;
+    if (settings.blockInvites && /(?:https?:\\/\\/)?(?:www\\.)?(?:discord\\.gg|discord(?:app)?\\.com\\/invite)\\/[\\w-]+/i.test(message.content)) reason = 'Discord invite link';
+    if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
+    if (!reason && settings.blockedWords.some((word) => matchesBlockedWord(content, word))) reason = 'Filtered word';
+    const key = `${message.guild.id}:${message.author.id}`;
+    const now = Date.now();
+    const previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
+    previous.push(now);
+    recentMessages.set(key, previous);
+    if (!reason && previous.length > settings.maxMessages) reason = 'Message spam';
+    if (recentMessages.size > 10000) {
+      for (const [entry, times] of recentMessages) if (!times.length || now - times[times.length - 1] > 60000) recentMessages.delete(entry);
+    }
+    if (reason) {
+      await message.delete().catch(() => null);
+      await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
+      await sendLog(message.guild, { content: `🛡️ **Automod action**\\nMember: <@${message.author.id}>\\nReason: ${reason}\\nChannel: <#${message.channel.id}>` });
+      return;
     }
   }
   const xpKey = message.guild.id + ':' + message.author.id;
@@ -134,20 +159,10 @@ client.on(Events.MessageCreate, async (message) => {
     const result = await addXp(message.guild.id, message.author.id, 15 + Math.floor(Math.random() * 11));
     if (result.gained) await message.channel.send('🎉 <@' + message.author.id + '> reached **level ' + result.level + '**!').catch(() => null);
   }
-  const settings = getGuildSettings(message.guild.id).automod;
-  if (!settings.enabled) return;
-  const content = message.content.toLowerCase();
-  let reason = null;
-  if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
-  if (!reason && message.mentions.users.size > settings.maxMentions) reason = 'Mention spam';
-  if (!reason && settings.blockedWords.some((word) => content.includes(word))) reason = 'Filtered word';
-  const key = `${message.guild.id}:${message.author.id}`;
-  const now = Date.now(), previous = (recentMessages.get(key) || []).filter((time) => now - time < settings.windowSeconds * 1000);
-  previous.push(now); recentMessages.set(key, previous);
-  if (!reason && previous.length > settings.maxMessages) reason = 'Message spam';
-  if (!reason) return;
-  await message.delete().catch(() => null);
-  await addCase({ type: 'AUTOMOD', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
+  if (xpCooldown.size > 20000) {
+    const now = Date.now();
+    for (const [entry, timestamp] of xpCooldown) if (now - timestamp > 3600000) xpCooldown.delete(entry);
+  }g() });
   await sendLog(message.guild, { content: `🛡️ **Automod action**\nMember: <@${message.author.id}>\nReason: ${reason}\nChannel: <#${message.channel.id}>` });
 });
 

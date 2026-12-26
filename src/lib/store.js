@@ -18,6 +18,7 @@ export function getAccount(g,u){return account(g,u);}
 export async function changeCoins(g,u,n){const a=account(g,u);if(!Number.isSafeInteger(n)||a.coins+n<0)throw new Error('Insufficient funds or invalid amount.');a.coins+=n;await saveStore();return a.coins;}
 export async function transferCoins(g,from,to,n){if(from===to||!Number.isSafeInteger(n)||n<1)throw new Error('Invalid transfer.');const a=account(g,from),b=account(g,to);if(a.coins<n)throw new Error('Insufficient funds.');a.coins-=n;b.coins+=n;await saveStore();}
 export async function addItem(g,u,id,n=1){const a=account(g,u);a.inventory[id]=(a.inventory[id]??0)+n;await saveStore();}
+export async function setPet(g,u,pet){account(g,u).pet=pet;await saveStore();}
 export function getXp(g,u){return state.xp[g+':'+u]??{xp:0,level:0};}
 export async function addXp(g,u,n){const k=g+':'+u,c=getXp(g,u);c.xp+=n;const level=Math.floor(Math.sqrt(c.xp/100)),gained=level>c.level;c.level=level;state.xp[k]=c;await saveStore();return {...c,gained};}
 export async function addReminder(e){state.reminders.push(e);await saveStore();}

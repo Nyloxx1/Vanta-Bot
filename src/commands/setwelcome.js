@@ -13,7 +13,11 @@ export async function handleComponent(interaction) {
   if (action === 'channel') {
     const channelId = interaction.values[0];
     await updateGuildSettings(interaction.guildId, { welcomeChannelId: channelId });
-    return interaction.update({ content: '✅ Welcome channel set to <#' + channelId + '>. Use **Edit welcome message** to customise the text.', embeds: [], components: [] });
+    const settings = getGuildSettings(interaction.guildId);
+    const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Welcome messages').setDescription('Choose a channel and customise the message new members receive.\n\nCurrent channel: <#' + channelId + '>\nCurrent message: ' + (settings.welcomeMessage || 'Welcome {user} to {server}!') + '\n\nPlaceholders: `{user}`, `{server}`, and `{count}`.');
+    const channelRow = new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('vanta:setwelcome:channel').setPlaceholder('Choose a welcome text channel').setChannelTypes(ChannelType.GuildText));
+    const messageRow = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vanta:setwelcome:message').setLabel('Edit welcome message').setStyle(ButtonStyle.Primary));
+    return interaction.update({ content: '✅ Welcome channel saved.', embeds: [embed], components: [channelRow, messageRow] });
   }
   if (action === 'message') {
     const modal = new ModalBuilder().setCustomId('vanta:setwelcome:message:submit').setTitle('Edit welcome message');

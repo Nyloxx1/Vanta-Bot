@@ -6,7 +6,7 @@ export const data=new SlashCommandBuilder().setName('tempvoice').setDescription(
 export async function execute(i){
  if(!i.guild)return i.reply({content:'Use this command inside a server.',ephemeral:true});
  if(!i.memberPermissions.has(PermissionFlagsBits.ManageChannels))return i.reply({content:'You need Manage Channels.',ephemeral:true});
- if(!i.guild.members.me?.permissions.has(PermissionFlagsBits.ManageChannels))return i.reply({content:'VANTA needs Manage Channels.',ephemeral:true});
+ if(!i.guild.members.me?.permissions.has(PermissionFlagsBits.ManageChannels)||!i.guild.members.me?.permissions.has(PermissionFlagsBits.MoveMembers))return i.reply({content:'VANTA needs Manage Channels and Move Members permissions to create and move members into temporary rooms.',ephemeral:true});
  if(i.options.getSubcommand()==='disable'){await updateGuildSettings(i.guildId,{tempVoiceJoinChannelId:null,tempVoiceCategoryId:null,tempVoicePrefix:null});return i.reply({content:'Temporary voice rooms disabled.',ephemeral:true});}
  const join=i.options.getChannel('join_channel'),category=i.options.getChannel('category');
  await updateGuildSettings(i.guildId,{tempVoiceJoinChannelId:join.id,tempVoiceCategoryId:category?.id||join.parentId||null,tempVoicePrefix:i.options.getString('prefix')||'➕・'});

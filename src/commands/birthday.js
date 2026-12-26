@@ -1,0 +1,4 @@
+import {SlashCommandBuilder} from 'discord.js';
+import {setBirthday} from '../lib/store.js';
+export const data=new SlashCommandBuilder().setName('birthday').setDescription('Save your birthday (month and day)').addIntegerOption(o=>o.setName('month').setDescription('Month number').setMinValue(1).setMaxValue(12).setRequired(true)).addIntegerOption(o=>o.setName('day').setDescription('Day of month').setMinValue(1).setMaxValue(31).setRequired(true));
+export async function execute(i){const m=i.options.getInteger('month'),d=i.options.getInteger('day');if(d>new Date(2024,m,0).getDate())return i.reply({content:'That date is not valid.',ephemeral:true});await setBirthday(i.guildId,i.user.id,String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'));await i.reply({content:'🎂 Birthday saved! You can change it any time with /birthday.',ephemeral:true});}

@@ -3,7 +3,7 @@ import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
 const GROUPS = {
   'Getting started': ['help','vanta','ping','botinfo','serverinfo','userinfo','avatar'],
   Moderation: ['warn','warnings','clearwarnings','timeout','untimeout','kick','ban','purge','modlogs'],
-  'Server management': ['configure','automod','filterword','setlogs','setwelcome','setsuggestions','slowmode','lock','unlock'],
+  'Server management': ['configure','automod','filterword','setlogs','setwelcome','setsuggestions','setbirthdays','autorole','slowmode','lock','unlock'],
   Community: ['announce','poll','suggest','giveaway','birthday','remind','ticket','ticket-close'],
   Economy: ['balance','daily','work','pay','shop','buy','inventory','pet','leaderboard','rank'],
   Fun: ['coinflip','dice','choose','rps','say'],

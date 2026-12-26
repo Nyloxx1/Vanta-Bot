@@ -12,7 +12,7 @@
     {
       "binding": "VANTA_DB",
       "database_name": "vanta-dashboard",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "941457cb-4c72-4e73-9992-cf9ca5cfaba7",
       "migrations_dir": "cloudflare/migrations"
     }
   ],

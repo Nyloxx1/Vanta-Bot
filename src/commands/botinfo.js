@@ -17,7 +17,7 @@ export async function execute(interaction, client) {
       { name: 'Servers', value: String(client.guilds.cache.size), inline: true },
       { name: 'Commands', value: String(client.commands.size), inline: true },
       { name: 'Uptime', value: `${hours}h ${minutes}m`, inline: true },
-      { name: 'Version', value: '0.1.0', inline: true },
+      { name: 'Version', value: '0.2.0', inline: true },
     )
     .setFooter({ text: 'VANTA • Community platform' })
     .setTimestamp();

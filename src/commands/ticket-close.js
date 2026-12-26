@@ -1,0 +1,3 @@
+import {SlashCommandBuilder,PermissionFlagsBits} from 'discord.js';
+export const data=new SlashCommandBuilder().setName('ticket-close').setDescription('Close the current support ticket');
+export async function execute(i){const owner=i.channel.topic?.startsWith('vanta-ticket:')?i.channel.topic.slice('vanta-ticket:'.length):null;if(!owner)return i.reply({content:'This channel is not a VANTA ticket.',ephemeral:true});if(owner!==i.user.id&&!i.memberPermissions.has(PermissionFlagsBits.ManageChannels))return i.reply({content:'Only the ticket opener or a channel manager can close this ticket.',ephemeral:true});await i.reply('🔒 Ticket closing in 5 seconds.');setTimeout(()=>i.channel.delete('VANTA ticket closed').catch(()=>{}),5000);}

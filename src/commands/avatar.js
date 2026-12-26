@@ -1,8 +1,28 @@
-import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
-export const data = new SlashCommandBuilder().setName('avatar').setDescription('Show a user avatar.').addUserOption(o => o.setName('user').setDescription('User').setRequired(false));
+import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, UserSelectMenuBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+
+export const data = new SlashCommandBuilder()
+  .setName('avatar')
+  .setDescription('View a member avatar in full size.');
+
 export async function execute(interaction) {
-  const user = interaction.options.getUser('user') ?? interaction.user;
-  const url = user.displayAvatarURL({ size: 1024, extension: 'png' });
-  const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle(`${user.username}'s avatar`).setImage(url).setURL(url);
-  await interaction.reply({ embeds: [embed] });
+  const row = new ActionRowBuilder().addComponents(
+    new UserSelectMenuBuilder().setCustomId('vanta:avatar:select').setPlaceholder('Choose whose avatar to view').setMinValues(1).setMaxValues(1)
+  );
+  const self = new ButtonBuilder().setCustomId('vanta:avatar:self').setLabel('My avatar').setStyle(ButtonStyle.Secondary);
+  await interaction.reply({ content: 'Choose a member to view their profile picture.', components: [row, new ActionRowBuilder().addComponents(self)], ephemeral: true });
+}
+
+export async function handleComponent(interaction) {
+  const userId = interaction.isUserSelectMenu() ? interaction.values[0] : interaction.user.id;
+  const user = await interaction.client.users.fetch(userId).catch(() => null);
+  if (!user) return interaction.reply({ content: 'I could not load that user. Please try again.', ephemeral: true });
+  const url = user.displayAvatarURL({ size: 4096, extension: 'png' });
+  const embed = new EmbedBuilder()
+    .setColor(0x9B6DFF)
+    .setTitle(user.tag + ' • Avatar')
+    .setDescription('[Open full-size avatar](' + url + ')')
+    .setImage(url)
+    .setFooter({ text: 'Original Discord avatar • 4096px' })
+    .setTimestamp();
+  await interaction.update({ content: null, embeds: [embed], components: [] });
 }

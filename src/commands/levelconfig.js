@@ -1,0 +1,15 @@
+import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
+import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
+export const data=new SlashCommandBuilder().setName('levelconfig').setDescription('Configure XP gain and level reward roles.').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+.addSubcommand(s=>s.setName('xp').setDescription('Set XP gain and cooldown.').addIntegerOption(o=>o.setName('minimum').setDescription('Minimum XP').setMinValue(1).setMaxValue(100).setRequired(true)).addIntegerOption(o=>o.setName('maximum').setDescription('Maximum XP').setMinValue(1).setMaxValue(200).setRequired(true)).addIntegerOption(o=>o.setName('cooldown').setDescription('Seconds between XP gains').setMinValue(10).setMaxValue(3600).setRequired(true)))
+.addSubcommand(s=>s.setName('reward').setDescription('Give a role at a certain level.').addIntegerOption(o=>o.setName('level').setDescription('Required level').setMinValue(1).setMaxValue(1000).setRequired(true)).addRoleOption(o=>o.setName('role').setDescription('Reward role').setRequired(true)))
+.addSubcommand(s=>s.setName('remove-reward').setDescription('Remove a level reward.').addIntegerOption(o=>o.setName('level').setDescription('Level to remove').setMinValue(1).setMaxValue(1000).setRequired(true)))
+.addSubcommand(s=>s.setName('status').setDescription('Show leveling settings.'));
+export async function execute(i){
+ if(!i.guild)return i.reply({content:'Use this command inside a server.',ephemeral:true});
+ const s=getGuildSettings(i.guildId),cfg=s.leveling||{minXp:15,maxXp:25,cooldownSeconds:60,rewards:[]},sub=i.options.getSubcommand();
+ if(sub==='xp'){const minXp=i.options.getInteger('minimum'),maxXp=i.options.getInteger('maximum'),cooldownSeconds=i.options.getInteger('cooldown');if(maxXp<minXp)return i.reply({content:'Maximum XP must be at least minimum XP.',ephemeral:true});await updateGuildSettings(i.guildId,{leveling:{...cfg,minXp,maxXp,cooldownSeconds}});return i.reply({content:'XP settings saved: '+minXp+'–'+maxXp+' XP every '+cooldownSeconds+' seconds.',ephemeral:true});}
+ if(sub==='reward'){const level=i.options.getInteger('level'),role=i.options.getRole('role');if(role.managed||role.id===i.guildId)return i.reply({content:'Choose a normal role.',ephemeral:true});const rewards=(cfg.rewards||[]).filter(x=>x.level!==level);rewards.push({level,roleId:role.id});rewards.sort((a,b)=>a.level-b.level);await updateGuildSettings(i.guildId,{leveling:{...cfg,rewards}});return i.reply({content:role+' will be awarded at level '+level+' if VANTA can manage it.',ephemeral:true});}
+ if(sub==='remove-reward'){const level=i.options.getInteger('level'),rewards=(cfg.rewards||[]).filter(x=>x.level!==level);await updateGuildSettings(i.guildId,{leveling:{...cfg,rewards}});return i.reply({content:'Removed level '+level+' reward.',ephemeral:true});}
+ return i.reply({content:'XP: '+cfg.minXp+'–'+cfg.maxXp+'\nCooldown: '+cfg.cooldownSeconds+' seconds\nRewards: '+((cfg.rewards||[]).map(x=>'Level '+x.level+' → <@&'+x.roleId+'>').join('\n')||'None'),ephemeral:true});
+}

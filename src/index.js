@@ -58,7 +58,7 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if ((interaction.isButton() || interaction.isUserSelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
+  if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
     const componentCommand = client.commands.get(commandName);
     const handler = interaction.isModalSubmit() ? componentCommand?.handleModalSubmit : componentCommand?.handleComponent;

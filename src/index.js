@@ -2,6 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { loadStore } from './lib/store.js';
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.commands = new Collection();
@@ -40,6 +41,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
+await loadStore();
 await loadCommands();
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {

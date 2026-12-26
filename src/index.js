@@ -1,4 +1,4 @@
-import { Client, Collection, Events, GatewayIntentBits } from 'discord.js';
+import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { logger } from './logger.js';
@@ -13,6 +13,9 @@ const client = new Client({ intents: [
 client.commands = new Collection();
 const recentMessages = new Map();
 const xpCooldown = new Map();
+const verificationChallenges = new Map();
+const joinBursts = new Map();
+const raidAlertCooldown = new Map();
 
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
@@ -44,21 +47,42 @@ client.once(Events.ClientReady, (readyClient) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isButton() && interaction.customId === 'vanta_verify') {
-    if (!interaction.guild || !interaction.member) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
+    if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
     const settings = getGuildSettings(interaction.guildId);
     if (!settings.verificationRoleId) return interaction.reply({ content: 'Verification is not configured yet. Ask a server administrator.', ephemeral: true });
-    const role = await interaction.guild.roles.fetch(settings.verificationRoleId).catch(() => null);
-    if (!role) return interaction.reply({ content: 'The verification role no longer exists. Ask an administrator to set verification up again.', ephemeral: true });
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
     if (!member) return interaction.reply({ content: 'I could not find your server membership. Please try again.', ephemeral: true });
-    if (member.roles.cache.has(role.id)) return interaction.reply({ content: 'You are already verified. You have the required role!', ephemeral: true });
+    const role = await interaction.guild.roles.fetch(settings.verificationRoleId).catch(() => null);
+    if (!role) return interaction.reply({ content: 'The verification role no longer exists. Ask an administrator to set verification up again.', ephemeral: true });
+    if (member.roles.cache.has(role.id)) return interaction.reply({ content: 'You are already verified!', ephemeral: true });
     if (role.position >= interaction.guild.members.me.roles.highest.position) return interaction.reply({ content: 'I cannot assign that role because it is above or equal to my highest role. Ask an administrator to move my role higher.', ephemeral: true });
+    const a = 2 + Math.floor(Math.random() * 18), b = 2 + Math.floor(Math.random() * 18);
+    const key = interaction.guildId + ':' + interaction.user.id;
+    verificationChallenges.set(key, { answer: String(a + b), expiresAt: Date.now() + 120000 });
+    const modal = new ModalBuilder().setCustomId('vanta_verify_captcha').setTitle('VANTA verification');
+    const answer = new TextInputBuilder().setCustomId('answer').setLabel('What is ' + a + ' + ' + b + '?').setStyle(TextInputStyle.Short).setPlaceholder('Enter the number').setRequired(true).setMaxLength(3);
+    modal.addComponents(new ActionRowBuilder().addComponents(answer));
+    return interaction.showModal(modal);
+  }
+  if (interaction.isModalSubmit() && interaction.customId === 'vanta_verify_captcha') {
+    if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
+    const key = interaction.guildId + ':' + interaction.user.id;
+    const challenge = verificationChallenges.get(key);
+    verificationChallenges.delete(key);
+    if (!challenge || challenge.expiresAt < Date.now()) return interaction.reply({ content: 'That verification challenge expired. Press **Verify me** to try again.', ephemeral: true });
+    if (interaction.fields.getTextInputValue('answer').trim() !== challenge.answer) return interaction.reply({ content: '❌ Incorrect answer. Press **Verify me** to get a new challenge.', ephemeral: true });
+    const settings = getGuildSettings(interaction.guildId);
+    const role = settings.verificationRoleId ? await interaction.guild.roles.fetch(settings.verificationRoleId).catch(() => null) : null;
+    const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    if (!role || !member) return interaction.reply({ content: 'I could not find the configured role or your membership. Please contact a moderator.', ephemeral: true });
+    if (member.roles.cache.has(role.id)) return interaction.reply({ content: 'You are already verified!', ephemeral: true });
+    if (role.position >= interaction.guild.members.me.roles.highest.position) return interaction.reply({ content: 'I cannot assign the role. Ask an administrator to move my role above it.', ephemeral: true });
     try {
-      await member.roles.add(role, 'Passed VANTA button verification');
-      await interaction.reply({ content: '✅ You are verified! You have been given **' + role.name + '**.', ephemeral: true });
+      await member.roles.add(role, 'Passed VANTA arithmetic verification');
+      await interaction.reply({ content: '✅ Verification passed! You have been given **' + role.name + '**.', ephemeral: true });
     } catch (error) {
       logger.warn('Verification role assignment failed', { guildId: interaction.guildId, userId: interaction.user.id, error: error.message });
-      await interaction.reply({ content: 'I could not give you the verification role. Please tell a moderator to check my **Manage Roles** permission and role position.', ephemeral: true });
+      await interaction.reply({ content: 'I could not give you the verification role. Check my **Manage Roles** permission and role position.', ephemeral: true });
     }
     return;
   }
@@ -114,6 +138,14 @@ client.on(Events.MessageCreate, async (message) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  const now = Date.now();
+  const joins = (joinBursts.get(member.guild.id) || []).filter(t => now - t < 20000);
+  joins.push(now);
+  joinBursts.set(member.guild.id, joins);
+  if (joins.length >= 8 && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
+    raidAlertCooldown.set(member.guild.id, now);
+    await sendLog(member.guild, { content: '🚨 **Possible join raid detected**: ' + joins.length + ' members joined within 20 seconds. VANTA verification challenges are enabled. Please review new members and server permissions.' });
+  }
   const settings = getGuildSettings(member.guild.id);
   if (settings.welcomeChannelId) {
     const channel = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);

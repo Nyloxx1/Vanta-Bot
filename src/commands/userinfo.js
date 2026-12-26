@@ -7,7 +7,7 @@ export async function execute(interaction) {
     { name: 'User ID', value: user.id, inline: true },
     { name: 'Account created', value: `<t:${Math.floor(user.createdTimestamp / 1000)}:R>`, inline: true },
     { name: 'Joined server', value: member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : 'Unknown', inline: true },
-    { name: 'Roles', value: member ? (member.roles.cache.filter(r => r.id !== interaction.guild.id).map(r => r.toString()).join(', ') || 'None') : 'Not a member' }
+    { name: 'Roles', value: member ? (member.roles.cache.filter(r => r.id !== interaction.guild.id).map(r => r.toString()).join(', ').slice(0, 1000) || 'None') : 'Not a member' }
   );
   await interaction.reply({ embeds: [embed] });
 }

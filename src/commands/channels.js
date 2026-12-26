@@ -15,7 +15,7 @@ function overwrites(guild,s,access,voice=false){
  if((access==='staff'||access==='announcements')&&!s.staffRoleId)throw new Error('Set a staff role first with /channels roles.');
  const rows=[{id:guild.roles.everyone.id,allow:access==='public'||access==='announcements'?base:[],deny:access==='public'||access==='announcements'?[]:[view]}];
  if(s.memberRoleId&&access!=='public')rows.push({id:s.memberRoleId,allow:access==='members'?base:access==='announcements'?[view,PermissionFlagsBits.ReadMessageHistory]:[],deny:access==='members'||access==='announcements'?[]:[view]});
- if(s.staffRoleId)rows.push({id:s.staffRoleId,allow:[...base,PermissionFlagsBits.ManageMessages],deny:[]});
+ if(s.staffRoleId)rows.push({id:s.staffRoleId,allow:base,deny:[]});
  if(access==='announcements')rows[0].deny=[PermissionFlagsBits.SendMessages];
  return rows;
 }

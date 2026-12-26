@@ -248,8 +248,13 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
         ],
         reason: 'VANTA temporary voice room for ' + member.user.tag
       });
+      try {
+        await member.voice.setChannel(room);
+      } catch (moveError) {
+        await room.delete('Could not move room owner').catch(() => null);
+        throw moveError;
+      }
       await updateGuildSettings(member.guild.id, { tempVoiceChannelIds: [...new Set([...(settings.tempVoiceChannelIds || []), room.id])] });
-      await member.voice.setChannel(room).catch(async () => { await room.delete('Could not move room owner').catch(() => null); });
     } catch (error) {
       logger.warn('Could not create temporary voice room', { guildId: member.guild.id, userId: member.id, error: error.message });
     }

@@ -7,7 +7,7 @@ import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
-import { checkCommandPermission } from './lib/command-permissions.js';
+import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -77,6 +77,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
       return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
     }
+    enforcePublicResponseChannels(interaction, getGuildSettings(interaction.guildId).commandPermissions);
     const handler = interaction.isModalSubmit() ? componentCommand?.handleModalSubmit : componentCommand?.handleComponent;
     if (handler) {
       try {
@@ -150,6 +151,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   const permissionResult = checkCommandPermission(interaction, getGuildSettings(interaction.guildId).commandPermissions);
   if (!permissionResult.allowed) return interaction.reply({ content: '⛔ ' + permissionResult.reason, ephemeral: true });
+  enforcePublicResponseChannels(interaction, getGuildSettings(interaction.guildId).commandPermissions);
   try {
     await command.execute(interaction, client);
   } catch (error) {

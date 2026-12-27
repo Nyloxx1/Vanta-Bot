@@ -317,6 +317,7 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 - Add anti-phishing, anti-spam, mention-spam and raid signals.
 - Add security alerts for role/permission changes, webhook changes and bot additions where Discord exposes the events.
 - Add a threat monitor with alert-only defaults and explicit opt-in for enforcement policies.
+- Implemented in this slice: configurable alert-only monitoring for role creation/deletion/updates, webhook creation/updates/deletion and bot additions. Alerts use the configured log channel, suppress mention notifications and apply per-actor/action cooldowns.
 
 **Exit criteria:** False-positive handling and bypass roles are tested; no automatic high-impact punishment is enabled by default; every action is auditable.
 

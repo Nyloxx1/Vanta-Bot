@@ -6,6 +6,7 @@ import { isYoungAccount } from './lib/channel-tools.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
+import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -15,6 +16,7 @@ const client = new Client({ intents: [
   GatewayIntentBits.GuildVoiceStates,
 ] });
 client.commands = new Collection();
+client.commandHandlers = new Collection();
 const recentMessages = new Map();
 const xpCooldown = new Map();
 const verificationChallenges = new Map();
@@ -30,6 +32,11 @@ async function loadCommands() {
         logger.warn('Skipping invalid command module', { file });
         continue;
       }
+      if (command.internalHandlers) {
+        for (const [name, handler] of Object.entries(command.internalHandlers)) client.commandHandlers.set(name, handler);
+      }
+      client.commandHandlers.set(command.data.name, command);
+      if (!command.isCommandGroup && GROUPED_COMMAND_NAMES.has(command.data.name)) continue;
       if (client.commands.has(command.data.name)) {
         logger.warn('Skipping duplicate command name', { file, name: command.data.name });
         continue;
@@ -63,7 +70,7 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
-    const componentCommand = client.commands.get(commandName);
+    const componentCommand = client.commandHandlers.get(commandName) || client.commands.get(commandName);
     const moduleId = getModuleForCommand(commandName);
     if (!moduleId) return interaction.reply({ content: 'This VANTA interaction is not registered to a module. Please run the related command again.', ephemeral: true });
     if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {

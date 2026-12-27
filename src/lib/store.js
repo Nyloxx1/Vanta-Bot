@@ -225,6 +225,8 @@ export function getGuildSettings(guildId) {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },
     leveling: { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] },
     raidProtection: { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 },
+    antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true },
+    massMentionProtection: { enabled: false, maxMentions: 8, blockEveryone: true, blockHere: true },
     selfRoles: [], logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null,
     autoroleRoleId: null, birthdayChannelId: null, verificationChannelId: null,
     verificationRoleId: null, verifiedRoleId: null, unverifiedRoleId: null,
@@ -241,6 +243,8 @@ export function getGuildSettings(guildId) {
     automod: { ...defaults.automod, ...(existing.automod ?? {}) },
     leveling: { ...defaults.leveling, ...(existing.leveling ?? {}) },
     raidProtection: { ...defaults.raidProtection, ...(existing.raidProtection ?? {}) },
+    antiNuke: { ...defaults.antiNuke, ...(existing.antiNuke ?? {}), alertOnly: true },
+    massMentionProtection: { ...defaults.massMentionProtection, ...(existing.massMentionProtection ?? {}) },
   };
   if (!Array.isArray(state.settings[guildId].leveling.rewards)) state.settings[guildId].leveling.rewards = [];
   if (!Array.isArray(state.settings[guildId].tempVoiceChannelIds)) state.settings[guildId].tempVoiceChannelIds = [];
@@ -257,6 +261,8 @@ export async function updateGuildSettings(guildId, patch) {
     automod: { ...current.automod, ...(patch.automod ?? {}) },
     leveling: { ...current.leveling, ...(patch.leveling ?? {}) },
     raidProtection: { ...current.raidProtection, ...(patch.raidProtection ?? {}) },
+    antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true },
+    massMentionProtection: { ...current.massMentionProtection, ...(patch.massMentionProtection ?? {}) },
   };
   await saveStore();
   return state.settings[guildId];

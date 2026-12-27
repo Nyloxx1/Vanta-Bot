@@ -53,11 +53,11 @@ test('specific command allow overrides a broad channel deny', () => {
   assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily' }), config).allowed, false);
 });
 
-test('specific channel allow creates an allowlist for that command', () => {
+test('specific channel allow is an exception and does not create an allowlist', () => {
   let config = { ...createDefaultPermissionConfig(), enabled: true };
   config = updatePermissionRule(config, 'channels', 'economy', 'allow', 'bot-commands');
   assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'bot-commands' }), config).allowed, true);
-  assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'general' }), config).allowed, false);
+  assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'general' }), config).allowed, true);
 });
 
 test('role deny blocks a member and role allow can grant a custom command group', () => {

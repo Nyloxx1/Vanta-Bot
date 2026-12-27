@@ -67,7 +67,11 @@ export function createCommandGroup(name, description, entries) {
     const json = command.data.toJSON();
     if (json.options?.some(x => x.type === 1 || x.type === 2)) throw new Error('Cannot nest existing subcommands: ' + json.name);
     const sub = new SlashCommandSubcommandBuilder().setName(subName).setDescription(json.description || subName);
-    for (const option of json.options || []) sub.addOptions(makeOption(option));
+    for (const option of json.options || []) {
+      const builder = makeOption(option);
+      const method = {3:'addStringOption',4:'addIntegerOption',5:'addBooleanOption',6:'addUserOption',7:'addChannelOption',8:'addRoleOption',9:'addMentionableOption',10:'addNumberOption',11:'addAttachmentOption'}[option.type];
+      sub[method](builder);
+    }
     data.addSubcommand(sub);
   }
   return data;

@@ -3,7 +3,7 @@
 VANTA is a modular all-in-one Discord community bot. The bot runs independently; no website or dashboard is required.
 
 ## Requirements
-- Node.js 20 or newer
+- Node.js 22 or newer
 - A Discord application and bot from the Discord Developer Portal
 
 ## Setup

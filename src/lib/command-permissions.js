@@ -139,11 +139,11 @@ function isEphemeralPayload(payload) {
   return payload?.ephemeral === true || (typeof payload?.flags === 'number' && (payload.flags & 64) === 64);
 }
 
-function addPrivateNotice(payload, notice) {
+function addPrivateNotice(payload, notice, setEphemeral = true) {
   if (typeof payload === 'string') return notice + '\\n\\n' + payload;
   const next = payload && typeof payload === 'object' ? { ...payload } : {};
   next.content = next.content ? notice + '\\n\\n' + next.content : notice;
-  next.ephemeral = true;
+  if (setEphemeral) next.ephemeral = true;
   return next;
 }
 
@@ -175,7 +175,7 @@ export function enforcePublicResponseChannels(interaction, rawConfig) {
   if (typeof interaction.editReply === 'function') {
     const originalEditReply = interaction.editReply.bind(interaction);
     interaction.editReply = payload => interaction.__vantaPrivateDeferred
-      ? originalEditReply(addPrivateNotice(payload, notice))
+      ? originalEditReply(addPrivateNotice(payload, notice, false))
       : originalEditReply(payload);
   }
 

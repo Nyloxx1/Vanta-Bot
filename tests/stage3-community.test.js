@@ -42,11 +42,13 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.equal(out.settingsA.applicationReviewChannelId, 'channel-review-a');
     assert.equal(out.settingsB.applicationReviewChannelId, null);
     assert.match(out.app.application.id, /^APP-[A-F0-9]{8}$/);
+    assert.equal(out.app.application.revision, 1);
     assert.equal(out.duplicate.error, 'already-pending');
     assert.equal(out.isolated.application.status, 'pending');
     assert.equal(out.moreInfoSnapshot.status, 'pending');
     assert.equal(out.moreInfoSnapshot.decision, 'more-info');
     assert.equal(out.resubmitted.updated, true);
+    assert.equal(out.resubmitted.application.revision, 2);
     assert.equal(out.resubmittedSnapshot.decision, null);
     assert.equal(out.stillPending.length, 1);
     assert.equal(out.stalePanel.error, 'stale');

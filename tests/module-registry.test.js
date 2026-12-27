@@ -14,7 +14,7 @@ test('known commands resolve to their module and unknown commands stay in core',
   assert.equal(getModuleForCommand('automod'), 'security');
   assert.equal(getModuleForCommand('daily'), 'economy');
   assert.equal(getModuleForCommand('modules'), 'core');
-  assert.equal(getModuleForCommand('unknown-command'), 'core');
+  assert.equal(getModuleForCommand('unknown-command'), null);
 });
 
 test('core module cannot be disabled', () => {

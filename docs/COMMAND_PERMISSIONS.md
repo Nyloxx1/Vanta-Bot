@@ -38,7 +38,7 @@ Add the channels where public command responses are allowed:
 /permissions publicchannel action: Add to allowed public-response channels channel: #bot-commands
 ```
 
-Repeat for each permitted channel. Remove a channel with the Remove action. To remove the restriction and allow public command responses everywhere again, use:
+Repeat for each permitted channel. The first Add creates an allowlist, so public responses become private everywhere except the channels you add. Remove only removes a channel from an existing allowlist. If public responses are currently unrestricted, Remove makes no change and explains that you must add channels first; it will not accidentally lock public responses out of every channel. To remove the restriction and allow public command responses everywhere again, use:
 
 ```
 /permissions clearpublicchannels
@@ -46,7 +46,7 @@ Repeat for each permitted channel. Remove a channel with the Remove action. To r
 
 When the restriction is configured, public command responses outside the list are converted to ephemeral responses. Explicitly ephemeral responses are unaffected.
 
-This currently governs slash-command and VANTA component interaction responses. It does not redirect or suppress automated welcome messages, scheduled reminders, logs, giveaway announcements, or other messages sent directly to channels by background tasks.
+This currently governs slash-command and VANTA component interaction responses. When a component tries to update its original message outside an allowed channel, VANTA responds privately instead; the original public message is left unchanged. It does not redirect or suppress automated welcome messages, scheduled reminders, logs, giveaway announcements, or other messages sent directly to channels by background tasks.
 
 ## Role rules
 

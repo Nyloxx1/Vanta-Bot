@@ -21,6 +21,7 @@ export async function execute(interaction) {
       return interaction.reply({ content: 'You need Manage Server to configure modmail.', ephemeral: true });
     }
     const role = interaction.options.getRole('staff_role');
+    if (role.id === interaction.guildId) return interaction.reply({ content: 'The @everyone role cannot be used as the modmail staff role.', ephemeral: true });
     const category = interaction.options.getChannel('category');
     await updateGuildSettings(interaction.guildId, {
       modmailStaffRoleId: role.id,
@@ -37,6 +38,7 @@ export async function execute(interaction) {
     if (existing) {
       const channel = await interaction.guild.channels.fetch(existing.channelId).catch(() => null);
       if (channel) return interaction.reply({ content: 'You already have an open conversation: ' + channel, ephemeral: true });
+      await closeModmailThread(interaction.guildId, existing.channelId, interaction.client.user.id);
     }
     const category = settings.modmailCategoryId ? await interaction.guild.channels.fetch(settings.modmailCategoryId).catch(() => null) : null;
     const botMember = interaction.guild.members.me;

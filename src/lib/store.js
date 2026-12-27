@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -6,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -19,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -93,6 +94,80 @@ export function getCases(guildId, userId) {
   return state.cases.filter((entry) => entry.guildId === guildId && (!userId || entry.userId === userId));
 }
 
+
+export async function createAppeal(entry) {
+  const id = 'AP-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+  const appeal = { ...entry, id, status: 'pending', submittedAt: new Date().toISOString(), reviewedAt: null, reviewerId: null, decisionNote: null };
+  state.appeals.push(appeal);
+  await saveStore();
+  return appeal;
+}
+export function getAppeals(guildId, status = null) {
+  return state.appeals.filter(item => item.guildId === guildId && (!status || item.status === status));
+}
+export function getAppeal(guildId, appealId) {
+  return state.appeals.find(item => item.guildId === guildId && item.id.toLowerCase() === appealId.toLowerCase()) ?? null;
+}
+export async function reviewAppeal(guildId, appealId, reviewerId, status, decisionNote) {
+  if (!['accepted', 'denied'].includes(status)) throw new Error('Appeal decisions must be accepted or denied.');
+  const appeal = getAppeal(guildId, appealId);
+  if (!appeal) return { error: 'not-found' };
+  if (appeal.status !== 'pending') return { error: 'already-reviewed', appeal };
+  appeal.status = status;
+  appeal.reviewedAt = new Date().toISOString();
+  appeal.reviewerId = reviewerId;
+  appeal.decisionNote = decisionNote || '';
+  await saveStore();
+  return { appeal };
+}
+
+export async function createLfgPost(entry) {
+  const post = { ...entry, id: 'LFG-' + crypto.randomUUID().slice(0, 8).toUpperCase(), status: 'open', createdAt: new Date().toISOString(), players: [entry.ownerId] };
+  state.lfgPosts.push(post);
+  await saveStore();
+  return post;
+}
+export function getLfgPosts(guildId, openOnly = true) {
+  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || post.status === 'open'));
+}
+export function getLfgPost(guildId, id) {
+  return state.lfgPosts.find(post => post.guildId === guildId && post.id.toLowerCase() === id.toLowerCase()) ?? null;
+}
+export async function joinLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed' };
+  if (post.players.includes(userId)) return { error: 'already-joined', post };
+  if (post.players.length >= post.slots) return { error: 'full', post };
+  post.players.push(userId);
+  await saveStore();
+  return { post };
+}
+export async function leaveLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed' };
+  if (!post.players.includes(userId)) return { error: 'not-joined', post };
+  if (post.ownerId === userId) {
+    post.status = 'closed';
+    post.closedAt = new Date().toISOString();
+    post.closeReason = 'owner-left';
+  } else {
+    post.players = post.players.filter(playerId => playerId !== userId);
+  }
+  await saveStore();
+  return { post };
+}
+export async function closeLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed', post };
+  if (post.ownerId !== userId) return { error: 'not-owner', post };
+  post.status = 'closed';
+  post.closedAt = new Date().toISOString();
+  await saveStore();
+  return { post };
+}
 export function getGuildSettings(guildId) {
   const defaults = {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },
@@ -292,4 +367,30 @@ async function saveStore() {
     persist();
   });
   return writeQueue;
+}
+
+export function getGuildModuleStates(guildId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const rows = db.prepare('SELECT module_id, enabled FROM guild_modules WHERE guild_id = ?').all(guildId);
+  return Object.fromEntries(rows.map(row => [row.module_id, Boolean(row.enabled)]));
+}
+
+export function isGuildModuleEnabled(guildId, moduleId, defaultEnabled = true) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const row = db.prepare('SELECT enabled FROM guild_modules WHERE guild_id = ? AND module_id = ?').get(guildId, moduleId);
+  return row ? Boolean(row.enabled) : defaultEnabled;
+}
+
+export async function setGuildModuleEnabled(guildId, moduleId, enabled) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || typeof moduleId !== 'string' || !moduleId || typeof enabled !== 'boolean') {
+    throw new Error('Invalid guild module configuration.');
+  }
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO guild_modules (guild_id, module_id, enabled, config_json, updated_at)
+    VALUES (?, ?, ?, '{}', ?)
+    ON CONFLICT(guild_id, module_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
+  `).run(guildId, moduleId, enabled ? 1 : 0, now);
+  return enabled;
 }

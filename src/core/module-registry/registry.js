@@ -1,0 +1,36 @@
+const definitions = [
+  { id: 'core', name: 'Core', description: 'Essential VANTA commands and bot information.', commands: ['help', 'vanta', 'modules', 'bot', 'ping', 'botinfo', 'permissions'], defaultEnabled: true, alwaysEnabled: true },
+  { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and utilities.', commands: ['configure', 'snapshot', 'channels', 'server', 'selfroles', 'tempvoice', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth', 'autorole', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays'], defaultEnabled: true },
+  { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['moderation', 'appeal', 'ban', 'kick', 'warn', 'timeout', 'untimeout', 'clearwarnings', 'warnings', 'modlogs', 'purge'], defaultEnabled: true },
+  { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['security', 'raidprotection', 'automod', 'filterword'], defaultEnabled: true },
+  { id: 'community', name: 'Community', description: 'Tickets, announcements, polls, suggestions, birthdays and giveaways.', commands: ['ticket', 'community', 'poll', 'giveaway', 'announce', 'birthday', 'remind', 'suggest', 'ticket-open', 'ticket-open-internal', 'ticket-close'], defaultEnabled: true },
+  { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['levels', 'levelconfig', 'rank', 'leaderboard'], defaultEnabled: true },
+  { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, shops, inventory and pets.', commands: ['economy', 'balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'], defaultEnabled: true },
+  { id: 'gaming', name: 'Gaming', description: 'Find players and organize groups for games.', commands: ['lfg'], defaultEnabled: true },
+  { id: 'fun', name: 'Fun', description: 'Games and entertainment commands.', commands: ['fun', 'coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },
+];
+
+const byCommand = new Map();
+for (const module of definitions) {
+  for (const command of module.commands) {
+    if (byCommand.has(command)) throw new Error('Command belongs to more than one VANTA module: ' + command);
+    byCommand.set(command, module.id);
+  }
+}
+
+export function listModules() {
+  return definitions.map(module => ({ ...module, commands: [...module.commands] }));
+}
+
+export function getModule(moduleId) {
+  const module = definitions.find(item => item.id === moduleId);
+  return module ? { ...module, commands: [...module.commands] } : null;
+}
+
+export function getModuleForCommand(commandName) {
+  return byCommand.get(commandName) ?? null;
+}
+
+export function isAlwaysEnabled(moduleId) {
+  return definitions.find(item => item.id === moduleId)?.alwaysEnabled === true;
+}

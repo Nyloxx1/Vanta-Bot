@@ -1,12 +1,16 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 
+// Public command groups are listed here; actions are exposed as subcommands.
 const GROUPS = {
-  'Getting started': ['help','vanta','ping','botinfo','serverinfo','userinfo','avatar'],
-  Moderation: ['warn','warnings','clearwarnings','timeout','untimeout','kick','ban','purge','modlogs'],
-  'Server management': ['configure','automod','filterword','setlogs','setwelcome','setsuggestions','setbirthdays','autorole','slowmode','lock','unlock'],
-  Community: ['announce','poll','suggest','giveaway','birthday','remind','ticket','ticket-close'],
-  Economy: ['balance','daily','work','pay','shop','buy','inventory','pet','leaderboard','rank'],
-  Fun: ['coinflip','dice','choose','rps','say'],
+  'Getting started': ['help', 'vanta', 'modules', 'bot'],
+  'Server management': ['configure', 'snapshot', 'channels', 'server', 'lock', 'unlock', 'slowmode'],
+  Moderation: ['moderation', 'appeal'],
+  Security: ['security', 'raidprotection'],
+  Community: ['ticket', 'community'],
+  Gaming: ['lfg'],
+  Progression: ['levels'],
+  Economy: ['economy'],
+  Fun: ['fun'],
 };
 
 export const data = new SlashCommandBuilder()

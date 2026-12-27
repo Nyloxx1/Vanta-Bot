@@ -17,14 +17,17 @@ test('community applications and anonymous confessions persist with guild isolat
     const duplicate = await createApplication({guildId:'guild-a',userId:'member-1',reason:'Another application from the same member.'});
     const isolated = await createApplication({guildId:'guild-b',userId:'member-1',reason:'I would like to join another community.'});
     const moreInfo = await decideApplication('guild-a',app.application.id,'staff-1','more-info','Please add details.');
+    const moreInfoSnapshot = structuredClone(moreInfo.application);
+    const resubmitted = await createApplication({guildId:'guild-a',userId:'member-1',reason:'Here are the additional details you requested.'});
     const stillPending = getApplications('guild-a','pending');
     const approved = await decideApplication('guild-a',app.application.id,'staff-2','approved','Welcome!');
     const duplicateDecision = await decideApplication('guild-a',app.application.id,'staff-3','denied','');
     const confession = await createConfession({guildId:'guild-a',userId:'member-2',content:'I have something positive to share.'});
-    const confessionOtherGuild = await reviewConfession('guild-b',confession.confession.id,'staff-1','published');
-    const published = await reviewConfession('guild-a',confession.confession.id,'staff-1','published');
+    const confessionOtherGuild = await reviewConfession('guild-b',confession.confession.id,'staff-1','publishing');
+    const publishing = await reviewConfession('guild-a',confession.confession.id,'staff-1','publishing');
+    const published = await completeConfessionReview('guild-a',confession.confession.id,'published');
     const duplicateReview = await reviewConfession('guild-a',confession.confession.id,'staff-2','rejected');
-    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,published,duplicateReview}));
+    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,publishing,published,duplicateReview}));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: process.cwd(), encoding: 'utf8',
@@ -40,11 +43,14 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.equal(out.isolated.application.status, 'pending');
     assert.equal(out.moreInfoSnapshot.status, 'pending');
     assert.equal(out.moreInfoSnapshot.decision, 'more-info');
+    assert.equal(out.resubmitted.updated, true);
+    assert.equal(out.resubmitted.application.decision, null);
     assert.equal(out.stillPending.length, 1);
     assert.equal(out.approved.application.status, 'approved');
     assert.equal(out.duplicateDecision.error, 'already-reviewed');
     assert.match(out.confession.confession.id, /^CONF-[A-F0-9]{8}$/);
     assert.equal(out.confessionOtherGuild.error, 'not-found');
+    assert.equal(out.publishing.confession.status, 'publishing');
     assert.equal(out.published.confession.status, 'published');
     assert.equal(out.duplicateReview.error, 'already-reviewed');
     assert.equal(out.confession.confession.userId, 'member-2');

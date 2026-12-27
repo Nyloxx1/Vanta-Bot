@@ -140,7 +140,7 @@ export async function createApplication(entry) {
   const existing = state.applications.find(x => x.guildId === entry.guildId && x.userId === entry.userId && x.status === 'pending');
   if (existing && existing.decision !== 'more-info') return { error: 'already-pending', application: existing };
   if (existing && existing.decision === 'more-info') { existing.reason = entry.reason.trim(); existing.extra = typeof entry.extra === 'string' ? entry.extra.trim().slice(0,800) : ''; existing.decision = null; existing.note = ''; existing.submittedAt = new Date().toISOString(); existing.reviewedAt = null; existing.reviewerId = null; existing.revision = (existing.revision || 1) + 1; await saveStore(); return { application: existing, updated: true }; }
-  const application = { id:'APP-'+crypto.randomUUID().slice(0,8).toUpperCase(), guildId:entry.guildId, userId:entry.userId, reason:entry.reason.trim(), extra:typeof entry.extra==='string'?entry.extra.trim().slice(0,800):'', status:'pending', submittedAt:new Date().toISOString(), reviewedAt:null, reviewerId:null, decision:null, note:'' };
+  const application = { id:'APP-'+crypto.randomUUID().slice(0,8).toUpperCase(), guildId:entry.guildId, userId:entry.userId, reason:entry.reason.trim(), extra:typeof entry.extra==='string'?entry.extra.trim().slice(0,800):'', status:'pending', revision:1, submittedAt:new Date().toISOString(), reviewedAt:null, reviewerId:null, decision:null, note:'' };
   state.applications.push(application); await saveStore(); return { application };
 }
 export function getApplications(guildId,status=null) { return state.applications.filter(x=>x.guildId===guildId&&(!status||x.status===status)).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt)); }

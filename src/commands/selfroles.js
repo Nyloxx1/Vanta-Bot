@@ -60,7 +60,7 @@ export async function execute(interaction) {
   }
   if (sub === 'list') {
     const roles = current.map(id => interaction.guild.roles.cache.get(id)).filter(Boolean);
-    return interaction.reply({ content: roles.length ? '**Members can choose:**\\n' + roles.map(role => getNameEmoji(role.name) + ' ' + role.name).join('\\n') : 'No self-roles configured yet. Use /selfroles add.', ephemeral: true });
+    return interaction.reply({ content: roles.length ? '**Members can choose:**\n' + roles.map(role => getNameEmoji(role.name) + ' ' + role.name).join('\n') : 'No self-roles configured yet. Use /selfroles add.', ephemeral: true });
   }
   if (!current.length) return interaction.reply({ content: 'Add at least one role first with /selfroles add.', ephemeral: true });
   const channel = interaction.options.getChannel('channel');
@@ -91,7 +91,7 @@ export async function handleComponent(interaction) {
     }
     await member.roles.add(role, 'Member selected self-role through VANTA');
     return interaction.reply({ content: 'Added ' + role.name + ' to your roles.', ephemeral: true });
-  } catch (error) {
+  } catch {
     return interaction.reply({ content: 'I could not update your role. Check VANTA’s Manage Roles permission and role position.', ephemeral: true });
   }
 }

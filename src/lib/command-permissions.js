@@ -39,7 +39,7 @@ export function normalizePermissionConfig(input = {}) {
       deny: [...new Set((Array.isArray(rule?.deny) ? rule.deny : []).filter(x => typeof x === 'string'))],
     },
   ]));
-  return { enabled: input.enabled === true, roles: clean(roles), channels: clean(channels), preferredChannelId: typeof input.preferredChannelId === 'string' ? input.preferredChannelId : null };
+  return { enabled: input.enabled === true, roles: clean(roles), channels: clean(channels), preferredChannelId: typeof input.preferredChannelId === 'string' ? input.preferredChannelId : null, publicResponseChannelIds: Array.isArray(input.publicResponseChannelIds) ? [...new Set(input.publicResponseChannelIds.filter(x => typeof x === 'string'))] : null };
 }
 
 function isAdmin(interaction) {
@@ -132,5 +132,57 @@ export function updatePermissionRule(configInput, section, target, action, id) {
 }
 
 export function createDefaultPermissionConfig() {
-  return { enabled: true, roles: {}, channels: {}, preferredChannelId: null };
+  return { enabled: true, roles: {}, channels: {}, preferredChannelId: null, publicResponseChannelIds: null };
+}
+
+function isEphemeralPayload(payload) {
+  return payload?.ephemeral === true || (typeof payload?.flags === 'number' && (payload.flags & 64) === 64);
+}
+
+function addPrivateNotice(payload, notice) {
+  if (typeof payload === 'string') return notice + '\\n\\n' + payload;
+  const next = payload && typeof payload === 'object' ? { ...payload } : {};
+  next.content = next.content ? notice + '\\n\\n' + next.content : notice;
+  next.ephemeral = true;
+  return next;
+}
+
+// Public slash-command/component responses are converted to private responses
+// outside the configured response channels. Explicitly ephemeral responses pass through.
+export function enforcePublicResponseChannels(interaction, rawConfig) {
+  if (!interaction.guild || !interaction.channelId) return;
+  const config = normalizePermissionConfig(rawConfig);
+  if (!Array.isArray(config.publicResponseChannelIds) || config.publicResponseChannelIds.includes(interaction.channelId)) return;
+
+  const channelList = config.publicResponseChannelIds.length
+    ? config.publicResponseChannelIds.map(id => '<#' + id + '>').join(', ')
+    : 'no channels are currently allowed';
+  const notice = '🔒 Public VANTA responses are restricted to ' + channelList + '. This response has been made private. Ephemeral responses still work in any channel.';
+  const originalReply = interaction.reply.bind(interaction);
+  interaction.reply = payload => isEphemeralPayload(payload)
+    ? originalReply(payload)
+    : originalReply(addPrivateNotice(payload, notice));
+
+  if (typeof interaction.deferReply === 'function') {
+    const originalDeferReply = interaction.deferReply.bind(interaction);
+    interaction.deferReply = options => {
+      if (isEphemeralPayload(options)) return originalDeferReply(options);
+      interaction.__vantaPrivateDeferred = true;
+      return originalDeferReply({ ...(options || {}), ephemeral: true });
+    };
+  }
+
+  if (typeof interaction.editReply === 'function') {
+    const originalEditReply = interaction.editReply.bind(interaction);
+    interaction.editReply = payload => interaction.__vantaPrivateDeferred
+      ? originalEditReply(addPrivateNotice(payload, notice))
+      : originalEditReply(payload);
+  }
+
+  if (typeof interaction.followUp === 'function') {
+    const originalFollowUp = interaction.followUp.bind(interaction);
+    interaction.followUp = payload => isEphemeralPayload(payload)
+      ? originalFollowUp(payload)
+      : originalFollowUp(addPrivateNotice(payload, notice));
+  }
 }

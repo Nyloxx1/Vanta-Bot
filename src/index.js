@@ -180,8 +180,8 @@ client.on(Events.MessageCreate, async (message) => {
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
   const massMention = guildSettings.massMentionProtection;
   if (isGuildModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
-    const hasEveryone = /@everyone\\b/i.test(message.content);
-    const hasHere = /@here\\b/i.test(message.content);
+    const hasEveryone = /@everyone\b/i.test(message.content);
+    const hasHere = /@here\b/i.test(message.content);
     const mentionCount = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 1 : 0);
     let massMentionReason = null;
     if (massMention.blockEveryone && hasEveryone) massMentionReason = '@everyone mention';
@@ -191,7 +191,7 @@ client.on(Events.MessageCreate, async (message) => {
       const deleted = await message.delete().then(() => true).catch(() => false);
       const reason = massMentionReason + (deleted ? '' : ' (VANTA could not delete the message)');
       await addCase({ type: 'MASS_MENTION', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
-      await sendLog(message.guild, { content: '🚨 **Mass-mention protection**\\nMember: <@' + message.author.id + '>\\nReason: ' + reason + '\\nChannel: <#' + message.channel.id + '>' });
+      await sendLog(message.guild, { content: '🚨 **Mass-mention protection**\nMember: <@' + message.author.id + '>\nReason: ' + reason + '\nChannel: <#' + message.channel.id + '>' });
       return;
     }
   }
@@ -279,7 +279,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   antiNukeEvents.set(key, []);
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
   await sendLog(guild, {
-    content: '🚨 **Anti-nuke security alert**\\nActor: <@' + actorId + '>\\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\\nLatest action: **' + actionName + '**\\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.'
+    content: '🚨 **Anti-nuke security alert**\nActor: <@' + actorId + '>\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\nLatest action: **' + actionName + '**\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.'
   });
 });
 

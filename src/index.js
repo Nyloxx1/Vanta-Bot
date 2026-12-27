@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
+import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
@@ -27,6 +28,7 @@ const joinBursts = new Map();
 const raidAlertCooldown = new Map();
 const antiNukeEvents = new Map();
 const antiNukeAlertCooldown = new Map();
+const threatAlertCooldown = new Map();
 
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
@@ -261,10 +263,29 @@ const destructiveAuditActions = new Set([
 
 client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   if (!guild || !isGuildModuleEnabled(guild.id, 'security')) return;
-  const settings = getGuildSettings(guild.id).antiNuke;
-  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
+  const guildSettings = getGuildSettings(guild.id);
   const actorId = entry.executorId;
   if (!actorId || actorId === client.user.id) return;
+
+  const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
+  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action)) {
+    const threatKey = guild.id + ':' + actorId + ':' + entry.action;
+    const now = Date.now();
+    const lastAlert = threatAlertCooldown.get(threatKey) || 0;
+    if (now - lastAlert >= 60000) {
+      threatAlertCooldown.set(threatKey, now);
+      if (threatAlertCooldown.size > 5000) {
+        for (const [key, timestamp] of threatAlertCooldown) if (now - timestamp > 600000) threatAlertCooldown.delete(key);
+      }
+      await sendLog(guild, {
+        content: formatThreatAlert(entry, actionName),
+        allowedMentions: { parse: [] }
+      });
+    }
+  }
+
+  const settings = guildSettings.antiNuke;
+  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
 
   const now = Date.now();
   const key = guild.id + ':' + actorId;
@@ -280,7 +301,6 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
 
   antiNukeAlertCooldown.set(key, now);
   antiNukeEvents.set(key, []);
-  const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
   await sendLog(guild, {
     content: '🚨 **Anti-nuke security alert**\nActor: <@' + actorId + '>\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\nLatest action: **' + actionName + '**\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.',
     allowedMentions: { parse: [] }

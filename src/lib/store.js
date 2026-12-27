@@ -110,7 +110,7 @@ export async function createModmailThread(entry) {
   if (!entry?.guildId || !entry?.channelId || !entry?.userId) throw new Error('A modmail thread needs a guild, channel and member.');
   const existing = getOpenModmailThread(entry.guildId, entry.userId);
   if (existing) return { error: 'already-open', thread: existing };
-  const thread = { id: 'MOD-' + crypto.randomUUID().slice(0, 8).toUpperCase(), guildId: entry.guildId, channelId: entry.channelId, userId: entry.userId, status: 'open', createdAt: new Date().toISOString(), closedAt: null, closedBy: null };
+  const thread = { id: 'MOD-' + crypto.randomUUID().slice(0, 8).toUpperCase(), guildId: entry.guildId, channelId: entry.channelId, userId: entry.userId, reason: typeof entry.reason === 'string' ? entry.reason.trim().slice(0, 500) : '', status: 'open', createdAt: new Date().toISOString(), closedAt: null, closedBy: null };
   state.modmailThreads.push(thread);
   await saveStore();
   return { thread };

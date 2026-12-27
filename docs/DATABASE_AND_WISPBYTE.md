@@ -4,10 +4,16 @@ VANTA now uses a local SQLite database. No Cloudflare account or separately crea
 
 ## Runtime requirements
 
-- Node.js 22 or newer (including Node.js 26).
-- `better-sqlite3` 13.x is required for current Node.js 26 runtimes. Install dependencies with `npm install` on the target operating system; do not copy `node_modules` between Windows and Linux.
+- Node.js 22 or newer (Node.js 26 is supported by the current SQLite dependency).
+- Install dependencies with `npm install`.
 - Keep the SQLite database on persistent storage.
 - Keep the bot to one running process while using this SQLite adapter.
+
+## Native SQLite dependency compatibility
+
+VANTA uses `better-sqlite3` 13.x. This release line uses Node-API and includes platform binaries, avoiding the old Node-version-specific `node-v147` binding lookup that affected the previous 11.x dependency on Node.js 26.
+
+If the host retains dependencies across deployments, perform one clean dependency install after upgrading: stop the bot, remove the existing `node_modules` directory, run `npm install`, then start the bot. Do not copy `node_modules` from a Windows development machine to the Linux host.
 
 ## Environment variables
 
@@ -22,7 +28,7 @@ Both values are optional. These defaults place the database and backups under th
 
 1. Stop the running bot before changing its files.
 2. Make a separate copy of `data/store.json` if it exists.
-3. Update the bot files and run `npm install`.
+3. Update the bot files, remove the old `node_modules` directory on the host if it is retained between deployments, then run `npm install`.
 4. Run `npm run db:migrate` once.
 5. Check the migration report and confirm the source counts.
 6. Start the bot with `npm start`.

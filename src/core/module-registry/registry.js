@@ -1,13 +1,13 @@
 const definitions = [
-  { id: 'core', name: 'Core', description: 'Help, bot status and essential VANTA commands.', commands: ['help', 'vanta', 'modules', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
-  { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and voice tools.', commands: ['configure', 'snapshot', 'channels', 'autorole', 'selfroles', 'tempvoice', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth'], defaultEnabled: true },
-  { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs', 'appeal'], defaultEnabled: true },
-  { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['automod', 'filterword', 'raidprotection'], defaultEnabled: true },
-  { id: 'community', name: 'Community', description: 'Announcements, polls, suggestions, tickets, birthdays and giveaways.', commands: ['announce', 'poll', 'suggest', 'giveaway', 'birthday', 'remind', 'ticket', 'ticket-close'], defaultEnabled: true },
-  { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['rank', 'levelconfig', 'leaderboard'], defaultEnabled: true },
-  { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, trading, shops, inventory and pets.', commands: ['balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'], defaultEnabled: true },
+  { id: 'core', name: 'Core', description: 'Essential VANTA commands and bot information.', commands: ['help', 'vanta', 'modules', 'bot', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
+  { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and utilities.', commands: ['configure', 'snapshot', 'channels', 'server', 'selfroles', 'tempvoice', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth', 'autorole', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays'], defaultEnabled: true },
+  { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['moderation', 'appeal', 'ban', 'kick', 'warn', 'timeout', 'untimeout', 'clearwarnings', 'warnings', 'modlogs', 'purge'], defaultEnabled: true },
+  { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['security', 'raidprotection', 'automod', 'filterword'], defaultEnabled: true },
+  { id: 'community', name: 'Community', description: 'Tickets, announcements, polls, suggestions, birthdays and giveaways.', commands: ['ticket', 'community', 'poll', 'giveaway', 'announce', 'birthday', 'remind', 'suggest', 'ticket-open-internal', 'ticket-close'], defaultEnabled: true },
+  { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['levels', 'levelconfig', 'rank', 'leaderboard'], defaultEnabled: true },
+  { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, shops, inventory and pets.', commands: ['economy', 'balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'], defaultEnabled: true },
   { id: 'gaming', name: 'Gaming', description: 'Find players and organize groups for games.', commands: ['lfg'], defaultEnabled: true },
-  { id: 'fun', name: 'Fun', description: 'Lightweight games and entertainment commands.', commands: ['coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },
+  { id: 'fun', name: 'Fun', description: 'Games and entertainment commands.', commands: ['fun', 'coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },
 ];
 
 const byCommand = new Map();

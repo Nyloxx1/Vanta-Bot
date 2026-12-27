@@ -1,20 +1,16 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 
-// Keep command names unchanged; this controls only the order and categories shown in /help.
+// Public command groups are listed here; actions are exposed as subcommands.
 const GROUPS = {
-  'Getting started': ['help', 'vanta', 'modules', 'ping', 'botinfo'],
-  'Server management': [
-    'configure', 'snapshot', 'channels', 'autorole', 'selfroles', 'tempvoice',
-    'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays',
-    'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth',
-  ],
-  Moderation: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs', 'appeal'],
-  Security: ['automod', 'filterword', 'raidprotection'],
-  Community: ['announce', 'poll', 'suggest', 'giveaway', 'birthday', 'remind', 'ticket', 'ticket-close'],
+  'Getting started': ['help', 'vanta', 'modules', 'bot'],
+  'Server management': ['configure', 'snapshot', 'channels', 'server', 'lock', 'unlock', 'slowmode'],
+  Moderation: ['moderation', 'appeal'],
+  Security: ['security', 'raidprotection'],
+  Community: ['ticket', 'community'],
   Gaming: ['lfg'],
-  Progression: ['rank', 'levelconfig', 'leaderboard'],
-  Economy: ['balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'],
-  Fun: ['coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'],
+  Progression: ['levels'],
+  Economy: ['economy'],
+  Fun: ['fun'],
 };
 
 export const data = new SlashCommandBuilder()

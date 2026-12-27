@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { REST, Routes } from 'discord.js';
 import { readdir } from 'node:fs/promises';
+import { GROUPED_COMMAND_NAMES } from '../src/lib/command-groups.js';
 
 const { DISCORD_TOKEN: token, DISCORD_CLIENT_ID: clientId, DISCORD_GUILD_ID: guildId } = process.env;
 if (!token || !clientId) throw new Error('Set DISCORD_TOKEN and DISCORD_CLIENT_ID in your .env file.');
@@ -18,6 +19,7 @@ for (const file of commandFiles) {
       console.warn(`Skipping invalid command module: ${file}`);
       continue;
     }
+    if (!command.isCommandGroup && GROUPED_COMMAND_NAMES.has(command.data.name)) continue;
     if (commandNames.has(command.data.name)) {
       console.warn(`Skipping duplicate command name "/${command.data.name}" from ${file}`);
       continue;

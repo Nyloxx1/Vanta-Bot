@@ -41,3 +41,12 @@ Successful setting changes record the guild, actor, module, setting key, previou
 - Minimum XP cannot exceed maximum XP, and maximum XP cannot be lower than minimum XP.
 - The previous `/vanta` command finder remains available as `/vanta search`.
 - This control centre does not deploy VANTA or change any host configuration.
+
+
+## Stage 2 — Moderation, Modmail & Security (in progress)
+
+- `/modnote add` and `/modnote list` store private, guild-scoped staff notes. Members are not notified; note lookups are ephemeral.
+- `/modlogs` searches the moderation timeline by member, case reference and action type. New cases receive stable case references; older cases remain readable.
+- `/modmail setup` configures a staff role and optional category. `/modmail open` creates a private member/staff conversation channel, and `/modmail close` closes it while preserving staff access to the transcript.
+- Modmail channels deny visibility to @everyone and grant access only to the opener, configured staff role and VANTA.
+- Security detection and anti-nuke controls are being added separately. Account-age signals remain alerts only; account age alone never triggers punishment.

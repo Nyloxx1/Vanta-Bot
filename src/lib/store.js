@@ -127,6 +127,14 @@ export async function createLfgPost(entry) {
   await saveStore();
   return post;
 }
+export async function setLfgPostMessage(guildId, id, channelId, messageId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return null;
+  post.channelId = channelId;
+  post.messageId = messageId;
+  await saveStore();
+  return post;
+}
 export function getLfgPosts(guildId, openOnly = true) {
   return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || post.status === 'open'));
 }

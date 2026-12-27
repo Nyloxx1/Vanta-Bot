@@ -5,7 +5,7 @@ const definitions = [
   { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['automod', 'filterword', 'raidprotection'], defaultEnabled: true },
   { id: 'community', name: 'Community', description: 'Announcements, polls, suggestions, tickets, birthdays and giveaways.', commands: ['announce', 'poll', 'suggest', 'giveaway', 'birthday', 'remind', 'ticket', 'ticket-close'], defaultEnabled: true },
   { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['rank', 'levelconfig', 'leaderboard'], defaultEnabled: true },
-  { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, trading, shops, inventory and pets.', commands: ['balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet', 'work'], defaultEnabled: true },
+  { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, trading, shops, inventory and pets.', commands: ['balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'], defaultEnabled: true },
   { id: 'fun', name: 'Fun', description: 'Lightweight games and entertainment commands.', commands: ['coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },
 ];
 

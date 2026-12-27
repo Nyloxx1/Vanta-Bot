@@ -182,8 +182,8 @@ client.on(Events.MessageCreate, async (message) => {
   if (isGuildModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
     const hasEveryone = message.mentions.everyone && /@everyone\b/i.test(message.content);
     const hasHere = message.mentions.everyone && /@here\b/i.test(message.content);
-    const userMentionCount = (message.content.match(/<@!?\\d+>/g) || []).length;
-    const roleMentionCount = (message.content.match(/<@&\\d+>/g) || []).length;
+    const userMentionCount = (message.content.match(/<@!?\d+>/g) || []).length;
+    const roleMentionCount = (message.content.match(/<@&\d+>/g) || []).length;
     const mentionCount = userMentionCount + roleMentionCount + (message.mentions.everyone ? 1 : 0);
     let massMentionReason = null;
     if (massMention.blockEveryone && hasEveryone) massMentionReason = '@everyone mention';

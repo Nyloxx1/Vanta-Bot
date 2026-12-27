@@ -179,6 +179,19 @@ export function enforcePublicResponseChannels(interaction, rawConfig) {
       : originalEditReply(payload);
   }
 
+  if (typeof interaction.update === 'function') {
+    interaction.update = payload => isEphemeralPayload(payload)
+      ? originalReply(payload)
+      : originalReply(addPrivateNotice(payload, notice));
+  }
+
+  if (typeof interaction.deferUpdate === 'function') {
+    interaction.deferUpdate = () => {
+      interaction.__vantaPrivateDeferred = true;
+      return interaction.deferReply({ ephemeral: true });
+    };
+  }
+
   if (typeof interaction.followUp === 'function') {
     const originalFollowUp = interaction.followUp.bind(interaction);
     interaction.followUp = payload => isEphemeralPayload(payload)

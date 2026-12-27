@@ -135,6 +135,32 @@ export function createDefaultPermissionConfig() {
   return { enabled: true, roles: {}, channels: {}, preferredChannelId: null, publicResponseChannelIds: null };
 }
 
+export function updatePublicResponseChannels(configInput, action, channelId) {
+  if (!['add', 'remove'].includes(action)) throw new Error('Action must be add or remove.');
+  if (typeof channelId !== 'string' || !channelId) throw new Error('A channel is required.');
+  const config = normalizePermissionConfig(configInput);
+
+  // A null list means unrestricted. Removing one channel from an unrestricted
+  // configuration cannot be represented by an allowlist, so leave it unchanged
+  // rather than accidentally turning the empty list into "allow nowhere".
+  if (action === 'remove' && config.publicResponseChannelIds === null) {
+    return {
+      config,
+      changed: false,
+      message: 'Public responses are currently allowed in every channel. Add the channels you want to allow first; that creates an allowlist.',
+    };
+  }
+
+  const current = config.publicResponseChannelIds ?? [];
+  const next = action === 'add'
+    ? [...new Set([...current, channelId])]
+    : current.filter(id => id !== channelId);
+  return {
+    config: { ...config, publicResponseChannelIds: next },
+    changed: true,
+  };
+}
+
 function isEphemeralPayload(payload) {
   return payload?.ephemeral === true || (typeof payload?.flags === 'number' && (payload.flags & 64) === 64);
 }

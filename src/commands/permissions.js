@@ -10,6 +10,9 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .addSubcommand(s => s.setName('setup').setDescription('Enable recommended VANTA permission defaults.'))
   .addSubcommand(s => s.setName('view').setDescription('View the current VANTA permission rules.'))
+  .addSubcommand(s => s.setName('preferred').setDescription('Set the suggested channel for VANTA commands.')
+    .addChannelOption(o => o.setName('channel').setDescription('Preferred command channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
+  .addSubcommand(s => s.setName('clearpreferred').setDescription('Remove the preferred VANTA command channel.'))
   .addSubcommand(s => s.setName('role').setDescription('Allow or deny a role for a command or group.')
     .addStringOption(o => o.setName('action').setDescription('Allow or deny').setRequired(true).addChoices(...actionChoices))
     .addStringOption(o => o.setName('target').setDescription('Command or command group').setRequired(true).setAutocomplete(true))
@@ -44,6 +47,17 @@ export async function execute(i) {
     await updateGuildSettings(i.guildId, { commandPermissions: createDefaultPermissionConfig() });
     return i.reply({ content: '✅ VANTA permission management is enabled. Public commands are available to members; sensitive commands remain staff-only by default. Use `/permissions channel` to restrict commands in channels such as #general.', ephemeral: true });
   }
+  if (sub === 'preferred') {
+    const channel = i.options.getChannel('channel');
+    const next = { ...current, preferredChannelId: channel.id };
+    await updateGuildSettings(i.guildId, { commandPermissions: next });
+    return i.reply({ content: '✅ ' + channel.toString() + ' is now the preferred VANTA command channel. Commands will still work in other channels unless you add a Deny rule.', ephemeral: true });
+  }
+  if (sub === 'clearpreferred') {
+    const next = { ...current, preferredChannelId: null };
+    await updateGuildSettings(i.guildId, { commandPermissions: next });
+    return i.reply({ content: '✅ Preferred command channel cleared. Channel access rules were not changed.', ephemeral: true });
+  }
   if (sub === 'reset') {
     await updateGuildSettings(i.guildId, { commandPermissions: createDefaultPermissionConfig() });
     return i.reply({ content: '↩️ VANTA permission rules have been reset to the recommended defaults. Existing Discord channel permissions were not changed.', ephemeral: true });
@@ -62,7 +76,7 @@ export async function execute(i) {
   const roleLines = describeRules(current.roles, roleLabel);
   const channelLines = describeRules(current.channels, channelLabel);
   const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Permission manager')
-    .setDescription('Status: **' + (current.enabled ? 'Enabled' : 'Not enabled — run /permissions setup') + '**\n\nRole rules grant or deny command access. Channel rules control where commands can be used. Server administrators always retain access.')
+    .setDescription('Status: **' + (current.enabled ? 'Enabled' : 'Not enabled — run /permissions setup') + '**\nPreferred command channel: **' + (current.preferredChannelId ? (i.guild.channels.cache.get(current.preferredChannelId)?.toString() || 'Deleted channel') : 'Not set') + '**\n\nRole rules grant or deny command access. Channel Deny rules block commands; Allow rules create exceptions and do not restrict other channels. Server administrators always retain access.')
     .addFields(
       { name: 'Role rules', value: roleLines.slice(0, 10).join('\n') || 'No custom role rules.', inline: false },
       { name: 'Channel rules', value: channelLines.slice(0, 10).join('\n') || 'No custom channel rules.', inline: false },

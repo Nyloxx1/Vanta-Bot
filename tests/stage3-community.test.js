@@ -27,6 +27,7 @@ test('community applications and anonymous confessions persist with guild isolat
     const confession = await createConfession({guildId:'guild-a',userId:'member-2',content:'I have something positive to share.'});
     const confessionOtherGuild = await reviewConfession('guild-b',confession.confession.id,'staff-1','publishing');
     const publishing = await reviewConfession('guild-a',confession.confession.id,'staff-1','publishing');
+    const publishingSnapshot = structuredClone(publishing.confession);
     const published = await completeConfessionReview('guild-a',confession.confession.id,'published');
     const duplicateReview = await reviewConfession('guild-a',confession.confession.id,'staff-2','rejected');
     process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmittedSnapshot,resubmitted,stillPending,stalePanel,approved,duplicateDecision,confession,confessionOtherGuild,publishingSnapshot,publishing,published,duplicateReview}));

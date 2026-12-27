@@ -28,6 +28,26 @@ To mark a channel as the suggested place for commands without restricting other 
 
 Use `/permissions clearpreferred` to remove that preference. The preferred channel is informational only; commands continue working elsewhere unless a Deny rule blocks them.
 
+## Restrict public bot responses to selected channels
+
+This is separate from command-use restrictions. Ephemeral replies remain available anywhere. When a command tries to send a public interaction response outside the allowed list, VANTA converts that response into a private reply and explains why.
+
+Add the channels where public command responses are allowed:
+
+```
+/permissions publicchannel action: Add to allowed public-response channels channel: #bot-commands
+```
+
+Repeat for each permitted channel. Remove a channel with the Remove action. To remove the restriction and allow public command responses everywhere again, use:
+
+```
+/permissions clearpublicchannels
+```
+
+When the restriction is configured, public command responses outside the list are converted to ephemeral responses. Explicitly ephemeral responses are unaffected.
+
+This currently governs slash-command and VANTA component interaction responses. It does not redirect or suppress automated welcome messages, scheduled reminders, logs, giveaway announcements, or other messages sent directly to channels by background tasks.
+
 ## Role rules
 
 Use `/permissions role` to allow or deny a role for a command or group. A deny rule blocks members with that role; an allow rule can grant access to a VANTA-restricted command group where the underlying command does not require a separate Discord permission.
@@ -36,7 +56,7 @@ VANTA's built-in Discord permission checks remain in force for sensitive operati
 
 ## Review and reset
 
-- `/permissions view` displays saved role rules, channel rules and the preferred command channel.
+- `/permissions view` displays saved role rules, channel rules, the preferred command channel and public-response channel allowlist.
 - `/permissions reset` removes custom VANTA rules and restores the recommended defaults. It does not edit Discord channel overwrites.
 
 Server owners and administrators always bypass VANTA channel restrictions. Moderators also bypass channel restrictions, but they do not automatically gain administrator-only actions.

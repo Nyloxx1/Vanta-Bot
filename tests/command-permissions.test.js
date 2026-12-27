@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PermissionFlagsBits } from 'discord.js';
-import { checkCommandPermission, createDefaultPermissionConfig, updatePermissionRule } from '../src/lib/command-permissions.js';
+import { checkCommandPermission, createDefaultPermissionConfig, updatePermissionRule, enforcePublicResponseChannels } from '../src/lib/command-permissions.js';
 
 function interaction({ commandName = 'fun', subcommand = null, roles = [], channelId = 'general', permissions = [], ownerId = 'owner', userId = 'member' } = {}) {
   const bits = new Set(permissions);
@@ -53,11 +53,11 @@ test('specific command allow overrides a broad channel deny', () => {
   assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily' }), config).allowed, false);
 });
 
-test('specific channel allow creates an allowlist for that command', () => {
+test('specific channel allow is an exception and does not create an allowlist', () => {
   let config = { ...createDefaultPermissionConfig(), enabled: true };
   config = updatePermissionRule(config, 'channels', 'economy', 'allow', 'bot-commands');
   assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'bot-commands' }), config).allowed, true);
-  assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'general' }), config).allowed, false);
+  assert.equal(checkCommandPermission(interaction({ commandName: 'economy', subcommand: 'daily', channelId: 'general' }), config).allowed, true);
 });
 
 test('role deny blocks a member and role allow can grant a custom command group', () => {
@@ -75,4 +75,53 @@ test('moderators bypass channel restrictions but not administrator-only commands
   assert.equal(checkCommandPermission(moderator, config).allowed, true);
   const adminOnly = interaction({ commandName: 'configure', permissions: [PermissionFlagsBits.ManageMessages] });
   assert.equal(checkCommandPermission(adminOnly, config).allowed, false);
+});
+
+
+function responseInteraction(channelId = 'general') {
+  const calls = [];
+  return {
+    guild: { id: 'guild' },
+    channelId,
+    calls,
+    reply: async payload => { calls.push(['reply', payload]); },
+    deferReply: async options => { calls.push(['deferReply', options]); },
+    editReply: async payload => { calls.push(['editReply', payload]); },
+    followUp: async payload => { calls.push(['followUp', payload]); },
+  };
+}
+
+test('public responses outside allowed channels are converted to ephemeral replies', async () => {
+  const i = responseInteraction('general');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  await i.reply({ content: 'Public result' });
+  assert.equal(i.calls[0][1].ephemeral, true);
+  assert.match(i.calls[0][1].content, /made private/);
+  assert.match(i.calls[0][1].content, /Public result/);
+});
+
+test('explicitly ephemeral responses are unchanged in any channel', async () => {
+  const i = responseInteraction('general');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  const payload = { content: 'Private result', ephemeral: true };
+  await i.reply(payload);
+  assert.equal(i.calls[0][1], payload);
+});
+
+test('public deferred responses become ephemeral and retain the result', async () => {
+  const i = responseInteraction('general');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  await i.deferReply({ fetchReply: true });
+  await i.editReply({ content: 'Deferred result' });
+  assert.equal(i.calls[0][1].ephemeral, true);
+  assert.match(i.calls[1][1].content, /made private/);
+  assert.match(i.calls[1][1].content, /Deferred result/);
+});
+
+test('public responses remain public in an allowed channel', async () => {
+  const i = responseInteraction('bot-commands');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  const payload = { content: 'Public result' };
+  await i.reply(payload);
+  assert.equal(i.calls[0][1], payload);
 });

@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }

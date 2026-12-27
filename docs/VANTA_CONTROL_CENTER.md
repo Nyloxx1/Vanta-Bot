@@ -1,0 +1,43 @@
+# VANTA Discord Control Centre
+
+The `/vanta` command is the command-first administration entry point. It does not require a website or dashboard.
+
+## Commands
+
+| Command | Access | Purpose |
+|---|---|---|
+| `/vanta overview` | Server members | Show VANTA's module and command overview. |
+| `/vanta modules` | Server members | List modules and their enabled state. |
+| `/vanta settings module:<module>` | Server members | View registered settings for a module. |
+| `/vanta config module:<module> setting:<setting> value:<value>` | Manage Server | Change a registered, validated setting. |
+| `/vanta history` | Manage Server | Review recent configuration changes. |
+| `/vanta diagnose` | Manage Server | Check database connectivity, gateway ping, module state and basic bot permissions. |
+| `/vanta search command:<name>` | Server members | Search for a VANTA command (retains the previous command finder). |
+
+Module and setting names use autocomplete. Configuration values are parsed using the registered setting type:
+- Boolean: `true` / `false` (also accepts on/off and yes/no).
+- Integer: whole number within the setting's declared range.
+- Channel: channel mention or channel ID; the channel must exist in the current server and VANTA must be able to view and send messages there.
+
+## Currently registered settings
+
+- **Security:** automod enabled, invite blocking, mention limit, raid protection enabled, raid threshold and minimum account age.
+- **Server management:** welcome and log channels.
+- **Community:** suggestions and birthday announcement channels.
+- **Progression:** minimum XP, maximum XP and XP cooldown.
+
+These settings update the same guild-scoped settings consumed by the existing modules. They do not create duplicate configuration stores.
+
+## Audit history
+
+Successful setting changes record the guild, actor, module, setting key, previous value, new value and timestamp. History is scoped to the current guild. The audit collection is stored in VANTA's existing SQLite-backed state and capped at the most recent 1,000 events globally to prevent unbounded growth.
+
+## Safety
+
+- Configuration changes require Manage Server (or Administrator / server ownership).
+- Unregistered setting keys are rejected.
+- Integer bounds and value types are checked before saving.
+- Channel settings are checked against the current guild and VANTA's channel permissions.
+- Minimum XP cannot exceed maximum XP, and maximum XP cannot be lower than minimum XP.
+- The previous `/vanta` command finder remains available as `/vanta search`.
+- This control centre does not deploy VANTA or change any host configuration.

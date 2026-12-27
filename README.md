@@ -24,7 +24,7 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/bot ping`, `/bot info`
 - `/moderation ban`, `kick`, `warn`, `timeout`, `untimeout`, `warnings`, `modlogs`, `purge`
 - `/server info`, `health`, `autorole`, `setlogs`, `setwelcome`, `setsuggestions`, `setbirthdays`, `lock`, `unlock`, `slowmode`
-- `/security automod`, `filterword`
+- `/security automod`, `filterword`, `antinuke`, `massmention`, `threatmonitor`
 - `/community announce`, `birthday`, `remind`, `suggest`, `poll`, `giveaway`
 - `/levels rank`, `leaderboard`
 - `/economy balance`, `daily`, `work`, `pay`, `shop`, `buy`, `inventory`, `pet`
@@ -35,7 +35,7 @@ Additional command roots include `/application` (member applications and staff r
 
 ## Main systems
 
-- **Moderation and security:** moderation actions and case history, automod filters, raid-protection alerts and moderation appeals.
+- **Moderation and security:** moderation actions and case history, automod filters, raid-protection and anti-nuke alerts, plus an alert-only threat monitor for role, webhook and bot changes.
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
 - **Community:** tickets, polls, suggestions, announcements, birthdays, reminders and giveaways.
 - **Gaming:** LFG sessions with create, list, join, leave and close actions.

@@ -1,10 +1,10 @@
-import { Client, Collection, Events, GatewayIntentBits, AuditLogEvent, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
+import { Client, Collection, Events, GatewayIntentBits, Partials, AuditLogEvent, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
@@ -16,7 +16,8 @@ const client = new Client({ intents: [
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildVoiceStates,
   GatewayIntentBits.GuildModeration,
-] });
+  GatewayIntentBits.GuildMessageReactions,
+], partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User] });
 client.commands = new Collection();
 client.commandHandlers = new Collection();
 const recentMessages = new Map();
@@ -319,6 +320,78 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
   await sendLog(member.guild, { content: `📥 **Member joined**: ${member.user.tag} (${member.id})` });
 });
+
+
+async function syncStarboardReaction(reaction, user) {
+  if (!reaction?.message?.guild || user?.bot) return;
+  try {
+    if (reaction.partial) await reaction.fetch();
+    const message = reaction.message.partial ? await reaction.message.fetch() : reaction.message;
+    if (!message.guild || message.author?.bot) return;
+
+    const settings = getGuildSettings(message.guild.id);
+    if (!isGuildModuleEnabled(message.guild.id, 'community') || !settings.starboardChannelId) return;
+    if ((reaction.emoji.name || '') !== (settings.starboardEmoji || '⭐')) return;
+
+    const count = reaction.count ?? 0;
+    const threshold = Math.max(2, Math.min(50, Number(settings.starboardThreshold) || 3));
+    const existing = getStarboardEntry(message.guild.id, message.id);
+    const destination = await message.guild.channels.fetch(settings.starboardChannelId).catch(() => null);
+    const botMember = message.guild.members.me ?? await message.guild.members.fetchMe().catch(() => null);
+    const permissions = destination?.permissionsFor(botMember);
+    if (!destination?.isTextBased() || !permissions?.has([
+      'ViewChannel', 'SendMessages', 'EmbedLinks', 'ReadMessageHistory'
+    ])) return;
+
+    if (count < threshold) {
+      if (existing) {
+        const posted = await destination.messages.fetch(existing.starboardMessageId).catch(() => null);
+        if (posted) await posted.delete().catch(() => null);
+        await removeStarboardEntry(message.guild.id, message.id);
+      }
+      return;
+    }
+
+    const description = (message.content || '').trim().slice(0, 3900) || '*No text content.*';
+    const embed = {
+      color: 0xF1C40F,
+      author: { name: message.author.tag, icon_url: message.author.displayAvatarURL() },
+      description,
+      fields: [{ name: 'Source', value: '[Jump to message](' + message.url + ') • <#' + message.channelId + '>' }],
+      footer: { text: '⭐ ' + count + ' • ' + message.guild.name },
+      timestamp: message.createdAt.toISOString(),
+    };
+    const image = message.attachments.find(file => /\.(png|jpe?g|gif|webp)(\?|$)/i.test(file.url));
+    if (image) embed.image = { url: image.url };
+
+    if (existing) {
+      const posted = await destination.messages.fetch(existing.starboardMessageId).catch(() => null);
+      if (posted) {
+        await posted.edit({ embeds: [embed], allowedMentions: { parse: [] } });
+        return;
+      }
+      await removeStarboardEntry(message.guild.id, message.id);
+    }
+
+    const posted = await destination.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    await saveStarboardEntry({
+      guildId: message.guild.id,
+      sourceMessageId: message.id,
+      sourceChannelId: message.channelId,
+      starboardChannelId: destination.id,
+      starboardMessageId: posted.id,
+    });
+  } catch (error) {
+    logger.warn('Starboard reaction sync failed', {
+      guildId: reaction.message?.guildId,
+      messageId: reaction.message?.id,
+      error: error.message,
+    });
+  }
+}
+
+client.on(Events.MessageReactionAdd, syncStarboardReaction);
+client.on(Events.MessageReactionRemove, syncStarboardReaction);
 
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const member = newState.member || oldState.member;

@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -119,6 +119,54 @@ export async function reviewAppeal(guildId, appealId, reviewerId, status, decisi
   appeal.decisionNote = decisionNote || '';
   await saveStore();
   return { appeal };
+}
+
+export async function createLfgPost(entry) {
+  const post = { ...entry, id: 'LFG-' + crypto.randomUUID().slice(0, 8).toUpperCase(), status: 'open', createdAt: new Date().toISOString(), players: [entry.ownerId] };
+  state.lfgPosts.push(post);
+  await saveStore();
+  return post;
+}
+export function getLfgPosts(guildId, openOnly = true) {
+  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || post.status === 'open'));
+}
+export function getLfgPost(guildId, id) {
+  return state.lfgPosts.find(post => post.guildId === guildId && post.id.toLowerCase() === id.toLowerCase()) ?? null;
+}
+export async function joinLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed' };
+  if (post.players.includes(userId)) return { error: 'already-joined', post };
+  if (post.players.length >= post.slots) return { error: 'full', post };
+  post.players.push(userId);
+  await saveStore();
+  return { post };
+}
+export async function leaveLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed' };
+  if (!post.players.includes(userId)) return { error: 'not-joined', post };
+  if (post.ownerId === userId) {
+    post.status = 'closed';
+    post.closedAt = new Date().toISOString();
+    post.closeReason = 'owner-left';
+  } else {
+    post.players = post.players.filter(playerId => playerId !== userId);
+  }
+  await saveStore();
+  return { post };
+}
+export async function closeLfgPost(guildId, id, userId) {
+  const post = getLfgPost(guildId, id);
+  if (!post) return { error: 'not-found' };
+  if (post.status !== 'open') return { error: 'closed', post };
+  if (post.ownerId !== userId) return { error: 'not-owner', post };
+  post.status = 'closed';
+  post.closedAt = new Date().toISOString();
+  await saveStore();
+  return { post };
 }
 export function getGuildSettings(guildId) {
   const defaults = {

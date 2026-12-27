@@ -14,13 +14,19 @@ For example, to stop members using VANTA commands in `#general`:
 /permissions channel action: Deny target: all channel: #general
 ```
 
-Then allow selected command groups in that channel:
+An Allow rule is an exception to a matching Deny rule. It does **not** create an allowlist and does not block the command in other channels. For example, to block all commands in `#general` except fun commands:
 
 ```
 /permissions channel action: Allow target: fun channel: #general
 ```
 
-A specific command/group rule takes precedence over the broad `all` rule for that command. An allow rule for a command/group creates an allowlist: that target is usable only in the channel(s) explicitly allowed, unless a moderator or administrator is using it.
+To mark a channel as the suggested place for commands without restricting other channels, use:
+
+```
+/permissions preferred channel: #bot-commands
+```
+
+Use `/permissions clearpreferred` to remove that preference. The preferred channel is informational only; commands continue working elsewhere unless a Deny rule blocks them.
 
 ## Role rules
 
@@ -30,7 +36,7 @@ VANTA's built-in Discord permission checks remain in force for sensitive operati
 
 ## Review and reset
 
-- `/permissions view` displays saved role and channel rules.
+- `/permissions view` displays saved role rules, channel rules and the preferred command channel.
 - `/permissions reset` removes custom VANTA rules and restores the recommended defaults. It does not edit Discord channel overwrites.
 
 Server owners and administrators always bypass VANTA channel restrictions. Moderators also bypass channel restrictions, but they do not automatically gain administrator-only actions.

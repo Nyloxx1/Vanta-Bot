@@ -9,7 +9,7 @@ export const data = new SlashCommandBuilder()
   .addStringOption(o => o.setName('case_id').setDescription('Find an exact case reference').setMaxLength(13))
   .addStringOption(o => o.setName('type').setDescription('Filter by action type').addChoices(
     { name: 'Warning', value: 'WARN' }, { name: 'Ban', value: 'BAN' }, { name: 'Kick', value: 'KICK' },
-    { name: 'Timeout', value: 'TIMEOUT' }, { name: 'Automod', value: 'AUTOMOD' }, { name: 'Purge', value: 'PURGE' }
+    { name: 'Timeout', value: 'TIMEOUT' }, { name: 'Untimeout', value: 'UNTIMEOUT' }, { name: 'Automod', value: 'AUTOMOD' }, { name: 'Mass mention', value: 'MASS_MENTION' }, { name: 'Purge', value: 'PURGE' }
   ))
   .addIntegerOption(o => o.setName('limit').setDescription('Number of results (1–15)').setMinValue(1).setMaxValue(15));
 

@@ -1,5 +1,5 @@
 const definitions = [
-  { id: 'core', name: 'Core', description: 'Help, bot status and essential VANTA commands.', commands: ['help', 'vanta', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
+  { id: 'core', name: 'Core', description: 'Help, bot status and essential VANTA commands.', commands: ['help', 'vanta', 'modules', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
   { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and voice tools.', commands: ['configure', 'channels', 'autorole', 'selfroles', 'tempvoice', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth'], defaultEnabled: true },
   { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs'], defaultEnabled: true },
   { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['automod', 'filterword', 'raidprotection'], defaultEnabled: true },
@@ -27,7 +27,7 @@ export function getModule(moduleId) {
 }
 
 export function getModuleForCommand(commandName) {
-  return byCommand.get(commandName) ?? 'core';
+  return byCommand.get(commandName) ?? null;
 }
 
 export function isAlwaysEnabled(moduleId) {

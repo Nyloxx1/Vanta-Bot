@@ -21,7 +21,7 @@ Module and setting names use autocomplete. Configuration values are parsed using
 
 ## Currently registered settings
 
-- **Security:** automod enabled, invite blocking, mention limit, raid protection enabled, raid threshold and minimum account age.
+- **Security:** automod enabled, invite blocking, mention limit, raid protection enabled, raid threshold and minimum account age, anti-nuke alert threshold/window, and mass-mention protection settings.
 - **Server management:** welcome and log channels.
 - **Community:** suggestions and birthday announcement channels.
 - **Progression:** minimum XP, maximum XP and XP cooldown.

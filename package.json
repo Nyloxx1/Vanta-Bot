@@ -5,7 +5,7 @@
   "type": "module",
   "description": "VANTA — modular Discord community bot",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "node --watch src/index.js",
@@ -17,7 +17,7 @@
     "db:backup": "node scripts/backup-database.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "discord.js": "^14.19.3",
     "dotenv": "^16.4.7"
   },

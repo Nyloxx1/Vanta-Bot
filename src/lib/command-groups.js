@@ -3,7 +3,7 @@ import { SlashCommandBuilder, SlashCommandSubcommandBuilder, SlashCommandStringO
 export const GROUPED_COMMAND_NAMES = new Set([
   'ticket-open-internal','ticket-close','ban','kick','warn','timeout','untimeout','clearwarnings','warnings','modlogs','purge',
   'serverinfo','serverhealth','autorole','selfroles','setlogs','setwelcome','setsuggestions','setbirthdays','tempvoice',
-  'automod','filterword','announce','birthday','remind','suggest',
+  'automod','filterword','announce','birthday','remind','suggest','poll','giveaway',
   'rank','levelconfig','leaderboard','balance','daily','work','pay','shop','buy','inventory','pet',
   'coinflip','dice','choose','rps','say','avatar','userinfo','embedbuilder','ping','botinfo'
 ]);

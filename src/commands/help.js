@@ -6,7 +6,7 @@ const GROUPS = {
   'Server management': ['configure', 'snapshot', 'channels', 'server', 'lock', 'unlock', 'slowmode'],
   Moderation: ['moderation', 'appeal'],
   Security: ['security', 'raidprotection'],
-  Community: ['ticket', 'community', 'poll', 'giveaway'],
+  Community: ['ticket', 'community'],
   Gaming: ['lfg'],
   Progression: ['levels'],
   Economy: ['economy'],

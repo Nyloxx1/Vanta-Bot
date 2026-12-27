@@ -147,7 +147,7 @@ export async function decideApplication(guildId,id,reviewerId,decision,note='') 
   if(!['approved','denied','more-info'].includes(decision)) throw new Error('Invalid application decision.');
   const item=state.applications.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
   if(!item)return {error:'not-found'}; if(item.status!=='pending')return {error:'already-reviewed',application:item};
-  item.status=decision;item.decision=decision;item.reviewedAt=new Date().toISOString();item.reviewerId=reviewerId;item.note=String(note).slice(0,500);await saveStore();return {application:item};
+  item.status=decision==='more-info'?'pending':decision;item.decision=decision;item.reviewedAt=new Date().toISOString();item.reviewerId=reviewerId;item.note=String(note).slice(0,500);await saveStore();return {application:item};
 }
 export async function createConfession(entry) {
   if(!entry?.guildId||!entry?.userId||typeof entry.content!=='string'||entry.content.trim().length<5||entry.content.trim().length>1500)throw new Error('Invalid confession.');

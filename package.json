@@ -12,9 +12,12 @@
     "start": "node src/index.js",
     "commands:deploy": "node scripts/deploy-commands.js",
     "check": "node scripts/check.js",
-    "test": "node --test"
+    "test": "node --test",
+    "db:migrate": "node scripts/migrate-json-to-sqlite.js",
+    "db:backup": "node scripts/backup-database.js"
   },
   "dependencies": {
+    "better-sqlite3": "^11.10.0",
     "discord.js": "^14.19.3",
     "dotenv": "^16.4.7"
   },

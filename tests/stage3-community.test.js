@@ -19,7 +19,9 @@ test('community applications and anonymous confessions persist with guild isolat
     const moreInfo = await decideApplication('guild-a',app.application.id,'staff-1','more-info','Please add details.');
     const moreInfoSnapshot = structuredClone(moreInfo.application);
     const resubmitted = await createApplication({guildId:'guild-a',userId:'member-1',reason:'Here are the additional details you requested.'});
-    const stillPending = getApplications('guild-a','pending');\n    const stalePanel = await decideApplication('guild-a',app.application.id,'staff-old','denied','',1);
+    const resubmittedSnapshot = structuredClone(resubmitted.application);
+    const stillPending = getApplications('guild-a','pending');
+    const stalePanel = await decideApplication('guild-a',app.application.id,'staff-old','denied','',1);
     const approved = await decideApplication('guild-a',app.application.id,'staff-2','approved','Welcome!');
     const duplicateDecision = await decideApplication('guild-a',app.application.id,'staff-3','denied','');
     const confession = await createConfession({guildId:'guild-a',userId:'member-2',content:'I have something positive to share.'});

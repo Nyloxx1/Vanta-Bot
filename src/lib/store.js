@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -216,6 +216,42 @@ export async function updateGuildSettings(guildId, patch) {
   };
   await saveStore();
   return state.settings[guildId];
+}
+
+
+export async function setGuildModuleSetting(guildId, moduleId, definition, value, actorId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (!guildId || !moduleId || !definition?.key || !Array.isArray(definition.path) || !definition.path.length || !actorId) {
+    throw new Error('Invalid module setting update.');
+  }
+  const current = getGuildSettings(guildId);
+  const previous = definition.path.reduce((result, key) => result?.[key], current) ?? null;
+  const next = structuredClone(current);
+  let target = next;
+  for (const key of definition.path.slice(0, -1)) {
+    if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) target[key] = {};
+    target = target[key];
+  }
+  target[definition.path.at(-1)] = value;
+  state.settings[guildId] = next;
+  state.auditEvents.push({
+    id: crypto.randomUUID(),
+    guildId,
+    actorId,
+    moduleId,
+    key: definition.key,
+    oldValue: previous,
+    newValue: value,
+    createdAt: new Date().toISOString(),
+  });
+  if (state.auditEvents.length > 1000) state.auditEvents.splice(0, state.auditEvents.length - 1000);
+  await saveStore();
+  return { previous, value };
+}
+
+export function getModuleSettingHistory(guildId, limit = 10) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('History limit must be between 1 and 100.');
+  return state.auditEvents.filter(entry => entry.guildId === guildId).slice(-limit).reverse();
 }
 
 function account(guildId, userId) {

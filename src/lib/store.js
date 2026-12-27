@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -175,6 +175,30 @@ export async function completeConfessionReview(guildId,id,status) {
   if(status==='pending')item.reviewerId=null;
   await saveStore();
   return {confession:item};
+}
+
+
+export function getStarboardEntry(guildId, sourceMessageId) {
+  return state.starboardEntries.find(entry => entry.guildId === guildId && entry.sourceMessageId === sourceMessageId) ?? null;
+}
+
+export async function saveStarboardEntry(entry) {
+  if (!entry?.guildId || !entry?.sourceMessageId || !entry?.sourceChannelId || !entry?.starboardChannelId || !entry?.starboardMessageId) {
+    throw new Error('A starboard entry needs guild, source and destination message details.');
+  }
+  const existing = getStarboardEntry(entry.guildId, entry.sourceMessageId);
+  if (existing) Object.assign(existing, entry, { updatedAt: new Date().toISOString() });
+  else state.starboardEntries.push({ ...entry, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  await saveStore();
+  return getStarboardEntry(entry.guildId, entry.sourceMessageId);
+}
+
+export async function removeStarboardEntry(guildId, sourceMessageId) {
+  const index = state.starboardEntries.findIndex(entry => entry.guildId === guildId && entry.sourceMessageId === sourceMessageId);
+  if (index < 0) return null;
+  const [removed] = state.starboardEntries.splice(index, 1);
+  await saveStore();
+  return removed;
 }
 
 export function getCases(guildId, userId) {

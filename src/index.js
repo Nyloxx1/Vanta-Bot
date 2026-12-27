@@ -281,7 +281,8 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   antiNukeEvents.set(key, []);
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
   await sendLog(guild, {
-    content: '🚨 **Anti-nuke security alert**\nActor: <@' + actorId + '>\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\nLatest action: **' + actionName + '**\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.'
+    content: '🚨 **Anti-nuke security alert**\nActor: <@' + actorId + '>\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\nLatest action: **' + actionName + '**\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.',
+    allowedMentions: { parse: [] }
   });
 });
 

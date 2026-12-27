@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 
 const GROUPS = {
-  'Getting started': ['help','vanta','ping','botinfo','serverinfo','userinfo','avatar'],
+  'Getting started': ['help','vanta','modules','ping','botinfo','serverinfo','userinfo','avatar'],
   Moderation: ['warn','warnings','clearwarnings','timeout','untimeout','kick','ban','purge','modlogs'],
   'Server management': ['configure','automod','filterword','setlogs','setwelcome','setsuggestions','setbirthdays','autorole','slowmode','lock','unlock'],
   Community: ['announce','poll','suggest','giveaway','birthday','remind','ticket','ticket-close'],

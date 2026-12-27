@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listModules, getModule, getModuleForCommand, isAlwaysEnabled } from '../src/core/module-registry/registry.js';
@@ -21,4 +22,10 @@ test('core module cannot be disabled', () => {
   assert.equal(isAlwaysEnabled('core'), true);
   assert.equal(isAlwaysEnabled('moderation'), false);
   assert.equal(getModule('not-a-module'), null);
+});
+
+test('every shipped command has an explicit module assignment', async () => {
+  const files = (await readdir(new URL('../src/commands/', import.meta.url))).filter(file => file.endsWith('.js'));
+  const unassigned = files.map(file => file.slice(0, -3)).filter(name => !getModuleForCommand(name));
+  assert.deepEqual(unassigned, []);
 });

@@ -536,3 +536,11 @@ The control system is a first-class product feature, not a web dashboard. Admini
 7. **Automation and AI:** allowlisted workflow engine and optional AI integrations after permissions, quotas, audit and privacy controls are in place.
 
 Each item must have its own tests, documentation, module manifest/config schema, permission checks and manual Discord test steps. Related small features may share a PR, but do not combine the entire suite into one unreviewable change. Existing LFG channel posts and interactive buttons remain part of the gaming baseline. No stage authorises deployment; development remains local until the user explicitly says the project is ready.
+
+
+## Stage 3 — Community engagement (in progress)
+
+- `/application setup` configures a private review channel, staff role and optional approval role. Members use `/application apply`; staff can review with buttons or `/application review` and `/application decide`.
+- `/confession setup` configures a private review queue and a separate public channel. `/confession submit` stores the submitter identity for authorised staff only; the public post contains no submitter identity and is published only after staff approval.
+- Application and confession records are persisted in the existing SQLite-backed store and scoped to their guild. Review actions are restricted to the configured staff role or Manage Server.
+- Remaining Stage 3 work: starboard, opt-in social feed, invite attribution, member milestones and community challenges; add full restart/recovery and privacy tests before closing the stage.

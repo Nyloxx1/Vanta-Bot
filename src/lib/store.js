@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -134,6 +134,49 @@ export async function closeModmailThread(guildId, channelId, actorId) {
   return { thread };
 }
 
+
+export async function createApplication(entry) {
+  if (!entry?.guildId || !entry?.userId || typeof entry.reason !== 'string' || entry.reason.trim().length < 10 || entry.reason.trim().length > 1200) throw new Error('Invalid application.');
+  const existing = state.applications.find(x => x.guildId === entry.guildId && x.userId === entry.userId && x.status === 'pending');
+  if (existing && existing.decision !== 'more-info') return { error: 'already-pending', application: existing };
+  if (existing && existing.decision === 'more-info') { existing.reason = entry.reason.trim(); existing.extra = typeof entry.extra === 'string' ? entry.extra.trim().slice(0,800) : ''; existing.decision = null; existing.note = ''; existing.submittedAt = new Date().toISOString(); existing.reviewedAt = null; existing.reviewerId = null; existing.revision = (existing.revision || 1) + 1; await saveStore(); return { application: existing, updated: true }; }
+  const application = { id:'APP-'+crypto.randomUUID().slice(0,8).toUpperCase(), guildId:entry.guildId, userId:entry.userId, reason:entry.reason.trim(), extra:typeof entry.extra==='string'?entry.extra.trim().slice(0,800):'', status:'pending', submittedAt:new Date().toISOString(), reviewedAt:null, reviewerId:null, decision:null, note:'' };
+  state.applications.push(application); await saveStore(); return { application };
+}
+export function getApplications(guildId,status=null) { return state.applications.filter(x=>x.guildId===guildId&&(!status||x.status===status)).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt)); }
+export async function decideApplication(guildId,id,reviewerId,decision,note='',expectedRevision=null) {
+  if(!['approved','denied','more-info'].includes(decision)) throw new Error('Invalid application decision.');
+  const item=state.applications.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
+  if(!item)return {error:'not-found'}; if(expectedRevision!==null&&item.revision!==expectedRevision)return {error:'stale',application:item}; if(item.status!=='pending')return {error:'already-reviewed',application:item};
+  item.status=decision==='more-info'?'pending':decision;item.decision=decision;item.reviewedAt=new Date().toISOString();item.reviewerId=reviewerId;item.note=String(note).slice(0,500);await saveStore();return {application:item};
+}
+export async function createConfession(entry) {
+  if(!entry?.guildId||!entry?.userId||typeof entry.content!=='string'||entry.content.trim().length<5||entry.content.trim().length>1500)throw new Error('Invalid confession.');
+  const confession={id:'CONF-'+crypto.randomUUID().slice(0,8).toUpperCase(),guildId:entry.guildId,userId:entry.userId,content:entry.content.trim(),status:'pending',submittedAt:new Date().toISOString(),reviewedAt:null,reviewerId:null};
+  state.confessions.push(confession);await saveStore();return {confession};
+}
+export async function reviewConfession(guildId,id,reviewerId,decision) {
+  if(!['publishing','rejected'].includes(decision))throw new Error('Invalid confession decision.');
+  const item=state.confessions.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
+  if(!item)return {error:'not-found'};
+  if(item.status!=='pending')return {error:'already-reviewed',confession:item};
+  item.status=decision;
+  item.reviewerId=reviewerId;
+  item.reviewedAt=decision==='rejected'?new Date().toISOString():null;
+  await saveStore();
+  return {confession:item};
+}
+export async function completeConfessionReview(guildId,id,status) {
+  if(!['published','pending'].includes(status))throw new Error('Invalid final confession state.');
+  const item=state.confessions.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
+  if(!item||item.status!=='publishing')return {error:'not-publishing'};
+  item.status=status;
+  item.reviewedAt=status==='published'?new Date().toISOString():null;
+  if(status==='pending')item.reviewerId=null;
+  await saveStore();
+  return {confession:item};
+}
+
 export function getCases(guildId, userId) {
   return state.cases.filter((entry) => entry.guildId === guildId && (!userId || entry.userId === userId));
 }
@@ -234,7 +277,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!',
+    welcomeMessage: 'Welcome {user} to **{server}**!', applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {

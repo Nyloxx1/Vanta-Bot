@@ -140,8 +140,7 @@ function isEphemeralPayload(payload) {
 }
 
 function addPrivateNotice(payload, notice, setEphemeral = true) {
-  if (typeof payload === 'string') return notice + '\n\n' + payload;
-  const next = payload && typeof payload === 'object' ? { ...payload } : {};
+  const next = typeof payload === 'string' ? { content: payload } : (payload && typeof payload === 'object' ? { ...payload } : {});
   next.content = next.content ? notice + '\n\n' + next.content : notice;
   if (setEphemeral) next.ephemeral = true;
   return next;

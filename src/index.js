@@ -65,6 +65,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const commandName = interaction.customId.split(':')[1];
     const componentCommand = client.commands.get(commandName);
     const moduleId = getModuleForCommand(commandName);
+    if (!moduleId) return interaction.reply({ content: 'This VANTA interaction is not registered to a module. Please run the related command again.', ephemeral: true });
     if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
       return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
     }
@@ -135,6 +136,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const command = client.commands.get(interaction.commandName);
   if (!command) return interaction.reply({ content: 'That command is not available yet.', ephemeral: true });
   const moduleId = getModuleForCommand(interaction.commandName);
+  if (!moduleId) return interaction.reply({ content: 'This command is not assigned to a VANTA module yet.', ephemeral: true });
   if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
     return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
   }

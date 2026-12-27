@@ -293,3 +293,29 @@ async function saveStore() {
   });
   return writeQueue;
 }
+
+export function getGuildModuleStates(guildId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const rows = db.prepare('SELECT module_id, enabled FROM guild_modules WHERE guild_id = ?').all(guildId);
+  return Object.fromEntries(rows.map(row => [row.module_id, Boolean(row.enabled)]));
+}
+
+export function isGuildModuleEnabled(guildId, moduleId, defaultEnabled = true) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const row = db.prepare('SELECT enabled FROM guild_modules WHERE guild_id = ? AND module_id = ?').get(guildId, moduleId);
+  return row ? Boolean(row.enabled) : defaultEnabled;
+}
+
+export async function setGuildModuleEnabled(guildId, moduleId, enabled) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || typeof moduleId !== 'string' || !moduleId || typeof enabled !== 'boolean') {
+    throw new Error('Invalid guild module configuration.');
+  }
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO guild_modules (guild_id, module_id, enabled, config_json, updated_at)
+    VALUES (?, ?, ?, '{}', ?)
+    ON CONFLICT(guild_id, module_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
+  `).run(guildId, moduleId, enabled ? 1 : 0, now);
+  return enabled;
+}

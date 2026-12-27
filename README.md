@@ -96,3 +96,7 @@ VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not nee
 - Reminders and giveaway timers are processed by the running bot; keep the bot process online.
 - Birthday announcements use the host's UTC date and are sent once per member per calendar day.
 - Trading, crafting, pet progression, PostgreSQL migration remain future work.
+
+
+## Module configuration
+Use `/modules list` to view VANTA modules and `/modules enable` or `/modules disable` to configure them per server. These commands require Manage Server. See [docs/MODULES.md](docs/MODULES.md) for module behaviour and included commands.

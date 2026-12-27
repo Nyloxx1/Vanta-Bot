@@ -1,9 +1,9 @@
 name: VANTA checks
 on:
   push:
-    branches: [main]
+    branches: [main, feat/module-registry]
   pull_request:
-    branches: [main]
+    branches: [main, feat/sqlite-foundation]
 jobs:
   syntax:
     runs-on: ubuntu-latest

@@ -1,12 +1,20 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 
+// Keep command names unchanged; this controls only the order and categories shown in /help.
 const GROUPS = {
-  'Getting started': ['help','vanta','modules','ping','botinfo','serverinfo','userinfo','avatar'],
-  Moderation: ['warn','warnings','clearwarnings','timeout','untimeout','kick','ban','purge','modlogs'],
-  'Server management': ['configure','automod','filterword','setlogs','setwelcome','setsuggestions','setbirthdays','autorole','slowmode','lock','unlock'],
-  Community: ['announce','poll','suggest','giveaway','birthday','remind','ticket','ticket-close'],
-  Economy: ['balance','daily','work','pay','shop','buy','inventory','pet','leaderboard','rank'],
-  Fun: ['coinflip','dice','choose','rps','say'],
+  'Getting started': ['help', 'vanta', 'modules', 'ping', 'botinfo'],
+  'Server management': [
+    'configure', 'snapshot', 'channels', 'autorole', 'selfroles', 'tempvoice',
+    'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays',
+    'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth',
+  ],
+  Moderation: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs', 'appeal'],
+  Security: ['automod', 'filterword', 'raidprotection'],
+  Community: ['announce', 'poll', 'suggest', 'giveaway', 'birthday', 'remind', 'ticket', 'ticket-close'],
+  Gaming: ['lfg'],
+  Progression: ['rank', 'levelconfig', 'leaderboard'],
+  Economy: ['balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet'],
+  Fun: ['coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'],
 };
 
 export const data = new SlashCommandBuilder()

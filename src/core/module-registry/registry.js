@@ -1,7 +1,7 @@
 const definitions = [
   { id: 'core', name: 'Core', description: 'Help, bot status and essential VANTA commands.', commands: ['help', 'vanta', 'modules', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
   { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and voice tools.', commands: ['configure', 'snapshot', 'channels', 'autorole', 'selfroles', 'tempvoice', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth'], defaultEnabled: true },
-  { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs'], defaultEnabled: true },
+  { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['warn', 'warnings', 'clearwarnings', 'timeout', 'untimeout', 'kick', 'ban', 'purge', 'modlogs', 'appeal'], defaultEnabled: true },
   { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['automod', 'filterword', 'raidprotection'], defaultEnabled: true },
   { id: 'community', name: 'Community', description: 'Announcements, polls, suggestions, tickets, birthdays and giveaways.', commands: ['announce', 'poll', 'suggest', 'giveaway', 'birthday', 'remind', 'ticket', 'ticket-close'], defaultEnabled: true },
   { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['rank', 'levelconfig', 'leaderboard'], defaultEnabled: true },

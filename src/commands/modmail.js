@@ -60,7 +60,13 @@ export async function execute(interaction) {
       ],
       reason: 'VANTA modmail conversation opened by ' + interaction.user.tag
     });
-    const saved = await createModmailThread({ guildId: interaction.guildId, channelId: channel.id, userId: interaction.user.id, reason });
+    let saved;
+    try {
+      saved = await createModmailThread({ guildId: interaction.guildId, channelId: channel.id, userId: interaction.user.id, reason });
+    } catch (error) {
+      await channel.delete('Could not persist VANTA modmail conversation').catch(() => null);
+      throw error;
+    }
     if (saved.error) {
       await channel.delete('Duplicate modmail conversation').catch(() => null);
       const current = await interaction.guild.channels.fetch(saved.thread.channelId).catch(() => null);

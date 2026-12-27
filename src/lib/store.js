@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
 
-const legacyFile = fileURLToPath(new URL('../../data/store.json', import.meta.url));
+const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
   reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {},

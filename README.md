@@ -31,12 +31,12 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 
-Additional command roots include `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
+Additional command roots include `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
 
 ## Main systems
 
 - **Moderation and security:** moderation actions and case history, automod filters, raid-protection alerts and moderation appeals.
-- **Server management:** channel tools, welcome/log configuration, role utilities, temporary voice rooms and server snapshots.
+- **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
 - **Community:** tickets, polls, suggestions, announcements, birthdays, reminders and giveaways.
 - **Gaming:** LFG sessions with create, list, join, leave and close actions.
 - **Progression and economy:** XP, leaderboards, V-Coins, daily rewards, work, payments, shop items, inventories and pets.

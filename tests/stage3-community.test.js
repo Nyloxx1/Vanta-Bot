@@ -19,7 +19,7 @@ test('community applications and anonymous confessions persist with guild isolat
     const moreInfo = await decideApplication('guild-a',app.application.id,'staff-1','more-info','Please add details.');
     const moreInfoSnapshot = structuredClone(moreInfo.application);
     const resubmitted = await createApplication({guildId:'guild-a',userId:'member-1',reason:'Here are the additional details you requested.'});
-    const stillPending = getApplications('guild-a','pending');
+    const stillPending = getApplications('guild-a','pending');\n    const stalePanel = await decideApplication('guild-a',app.application.id,'staff-old','denied','',1);
     const approved = await decideApplication('guild-a',app.application.id,'staff-2','approved','Welcome!');
     const duplicateDecision = await decideApplication('guild-a',app.application.id,'staff-3','denied','');
     const confession = await createConfession({guildId:'guild-a',userId:'member-2',content:'I have something positive to share.'});
@@ -27,7 +27,7 @@ test('community applications and anonymous confessions persist with guild isolat
     const publishing = await reviewConfession('guild-a',confession.confession.id,'staff-1','publishing');
     const published = await completeConfessionReview('guild-a',confession.confession.id,'published');
     const duplicateReview = await reviewConfession('guild-a',confession.confession.id,'staff-2','rejected');
-    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmittedSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,publishing,published,duplicateReview}));
+    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmittedSnapshot,resubmitted,stillPending,stalePanel,approved,duplicateDecision,confession,confessionOtherGuild,publishing,published,duplicateReview}));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: process.cwd(), encoding: 'utf8',
@@ -45,7 +45,7 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.equal(out.moreInfoSnapshot.decision, 'more-info');
     assert.equal(out.resubmitted.updated, true);
     assert.equal(out.resubmittedSnapshot.decision, null);
-    assert.equal(out.stillPending.length, 1);
+    assert.equal(out.stillPending.length, 1);\n    assert.equal(out.stalePanel.error, 'stale');
     assert.equal(out.approved.application.status, 'approved');
     assert.equal(out.duplicateDecision.error, 'already-reviewed');
     assert.match(out.confession.confession.id, /^CONF-[A-F0-9]{8}$/);

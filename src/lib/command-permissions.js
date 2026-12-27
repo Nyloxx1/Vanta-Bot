@@ -76,10 +76,12 @@ function matchRule(rules, target, subjectId) {
 
 function channelDecision(rules, target, channelId) {
   const exact = rules[target];
-  const rule = exact && (exact.allow.length || exact.deny.length) ? exact : rules.all;
-  if (!rule) return null;
-  if (rule.deny.includes(channelId)) return false;
-  if (rule.allow.length) return rule.allow.includes(channelId);
+  if (exact?.deny.includes(channelId)) return false;
+  if (exact?.allow.length) return exact.allow.includes(channelId);
+  const broad = rules.all;
+  if (!broad) return null;
+  if (broad.deny.includes(channelId)) return false;
+  if (broad.allow.length) return broad.allow.includes(channelId);
   return null;
 }
 

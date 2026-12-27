@@ -39,7 +39,7 @@ export function normalizePermissionConfig(input = {}) {
       deny: [...new Set((Array.isArray(rule?.deny) ? rule.deny : []).filter(x => typeof x === 'string'))],
     },
   ]));
-  return { enabled: input.enabled === true, roles: clean(roles), channels: clean(channels) };
+  return { enabled: input.enabled === true, roles: clean(roles), channels: clean(channels), preferredChannelId: typeof input.preferredChannelId === 'string' ? input.preferredChannelId : null };
 }
 
 function isAdmin(interaction) {
@@ -75,7 +75,7 @@ function channelDecision(rules, target, channelId) {
     const rule = rules[key];
     if (!rule) continue;
     if (rule.deny.includes(channelId)) return false;
-    if (rule.allow.length) return rule.allow.includes(channelId);
+    if (rule.allow.includes(channelId)) return true;
   }
   return null;
 }
@@ -132,5 +132,5 @@ export function updatePermissionRule(configInput, section, target, action, id) {
 }
 
 export function createDefaultPermissionConfig() {
-  return { enabled: true, roles: {}, channels: {} };
+  return { enabled: true, roles: {}, channels: {}, preferredChannelId: null };
 }

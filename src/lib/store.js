@@ -138,7 +138,7 @@ export async function closeModmailThread(guildId, channelId, actorId) {
 export async function createApplication(entry) {
   if (!entry?.guildId || !entry?.userId || typeof entry.reason !== 'string' || entry.reason.trim().length < 10 || entry.reason.trim().length > 1200) throw new Error('Invalid application.');
   const existing = state.applications.find(x => x.guildId === entry.guildId && x.userId === entry.userId && x.status === 'pending');
-  if (existing) return { error: 'already-pending', application: existing };
+  if (existing && existing.decision !== 'more-info') return { error: 'already-pending', application: existing };\n  if (existing && existing.decision === 'more-info') { existing.reason = entry.reason.trim(); existing.extra = typeof entry.extra === 'string' ? entry.extra.trim().slice(0,800) : ''; existing.decision = null; existing.note = ''; existing.submittedAt = new Date().toISOString(); existing.reviewedAt = null; existing.reviewerId = null; await saveStore(); return { application: existing, updated: true }; }
   const application = { id:'APP-'+crypto.randomUUID().slice(0,8).toUpperCase(), guildId:entry.guildId, userId:entry.userId, reason:entry.reason.trim(), extra:typeof entry.extra==='string'?entry.extra.trim().slice(0,800):'', status:'pending', submittedAt:new Date().toISOString(), reviewedAt:null, reviewerId:null, decision:null, note:'' };
   state.applications.push(application); await saveStore(); return { application };
 }

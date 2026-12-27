@@ -6,6 +6,13 @@ const schemas = {
     { key: 'raidProtection.enabled', path: ['raidProtection','enabled'], type: 'boolean', description: 'Enable join-burst raid protection.' },
     { key: 'raidProtection.threshold', path: ['raidProtection','threshold'], type: 'integer', min: 3, max: 50, description: 'Joins in the configured time window that trigger a raid alert.' },
     { key: 'raidProtection.minimumAccountAgeHours', path: ['raidProtection','minimumAccountAgeHours'], type: 'integer', min: 1, max: 720, description: 'Flag accounts younger than this age during a raid.' },
+    { key: 'antiNuke.enabled', path: ['antiNuke','enabled'], type: 'boolean', description: 'Enable destructive-action detection (alert-only).' },
+    { key: 'antiNuke.threshold', path: ['antiNuke','threshold'], type: 'integer', min: 2, max: 10, description: 'Destructive actions by one actor before an alert.' },
+    { key: 'antiNuke.windowSeconds', path: ['antiNuke','windowSeconds'], type: 'integer', min: 5, max: 60, description: 'Anti-nuke detection window in seconds.' },
+    { key: 'massMentionProtection.enabled', path: ['massMentionProtection','enabled'], type: 'boolean', description: 'Enable mass-mention protection.' },
+    { key: 'massMentionProtection.maxMentions', path: ['massMentionProtection','maxMentions'], type: 'integer', min: 1, max: 30, description: 'Maximum combined mentions allowed in one message.' },
+    { key: 'massMentionProtection.blockEveryone', path: ['massMentionProtection','blockEveryone'], type: 'boolean', description: 'Delete messages containing @everyone.' },
+    { key: 'massMentionProtection.blockHere', path: ['massMentionProtection','blockHere'], type: 'boolean', description: 'Delete messages containing @here.' },
   ],
   'server-management': [
     { key: 'welcomeChannelId', path: ['welcomeChannelId'], type: 'channel', description: 'Channel used for member welcome messages.' },

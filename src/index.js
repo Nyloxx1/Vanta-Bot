@@ -4,7 +4,8 @@ import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled } from './lib/store.js';
+import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -63,6 +64,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
     const componentCommand = client.commands.get(commandName);
+    const moduleId = getModuleForCommand(commandName);
+    if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
+      return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
+    }
     const handler = interaction.isModalSubmit() ? componentCommand?.handleModalSubmit : componentCommand?.handleComponent;
     if (handler) {
       try {
@@ -127,6 +132,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) return interaction.reply({ content: 'That command is not available yet.', ephemeral: true });
+  const moduleId = getModuleForCommand(interaction.commandName);
+  if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
+    return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
+  }
   try {
     await command.execute(interaction, client);
   } catch (error) {
@@ -150,7 +159,7 @@ client.on(Events.MessageCreate, async (message) => {
   const guildSettings = getGuildSettings(message.guild.id);
   const settings = guildSettings.automod;
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
-  if (settings.enabled && !canBypassAutomod) {
+  if (settings.enabled && isGuildModuleEnabled(message.guild.id, 'security') && !canBypassAutomod) {
     const content = message.content.toLowerCase();
     let reason = null;
     if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
@@ -172,6 +181,7 @@ client.on(Events.MessageCreate, async (message) => {
       return;
     }
   }
+  if (!isGuildModuleEnabled(message.guild.id, 'progression')) return;
   const xpKey = message.guild.id + ':' + message.author.id;
   const leveling = guildSettings.leveling || { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] };
   const lastXp = xpCooldown.get(xpKey) || 0;
@@ -205,23 +215,23 @@ client.on(Events.GuildMemberAdd, async (member) => {
   joins.push(now);
   joinBursts.set(member.guild.id, joins);
   const young = isYoungAccount(member.user.createdTimestamp, now, raid.minimumAccountAgeHours);
-  if (raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
+  if (isGuildModuleEnabled(member.guild.id, 'security') && raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
     raidAlertCooldown.set(member.guild.id, now);
     await sendLog(member.guild, { content: '🚨 **Raid protection alert**\n' + (joins.length >= raid.threshold ? joins.length + ' members joined within ' + raid.windowSeconds + ' seconds. ' : '') + (young ? 'New account detected: <@' + member.id + '> (account younger than ' + raid.minimumAccountAgeHours + ' hours).' : '') + '\nVANTA alerts staff but does not automatically punish members.' });
   }
-  if (settings.autoroleRoleId) {
+  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.autoroleRoleId) {
     const role = await member.guild.roles.fetch(settings.autoroleRoleId).catch(() => null);
     const botMember = member.guild.members.me;
     if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
       await member.roles.add(role, 'VANTA automatic member role').catch(error => logger.warn('Could not assign automatic member role', { guildId: member.guild.id, userId: member.id, error: error.message }));
     }
   }
-  if (settings.unverifiedRoleId) {
+  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.unverifiedRoleId) {
     const unverifiedRole = await member.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
     const botMember = member.guild.members.me;
     if (unverifiedRole && botMember?.permissions.has('ManageRoles') && unverifiedRole.position < botMember.roles.highest.position) await member.roles.add(unverifiedRole, 'New member requires VANTA verification').catch(error => logger.warn('Could not assign Not Verified role', { guildId: member.guild.id, userId: member.id, error: error.message }));
   }
-  if (settings.welcomeChannelId) {
+  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.welcomeChannelId) {
     const channel = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
     if (channel?.isTextBased()) {
       const text = settings.welcomeMessage.replaceAll('{user}', `<@${member.id}>`).replaceAll('{server}', member.guild.name).replaceAll('{count}', String(member.guild.memberCount));
@@ -235,6 +245,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const member = newState.member || oldState.member;
   if (!member || member.user.bot) return;
   const settings = getGuildSettings(member.guild.id);
+  if (!isGuildModuleEnabled(member.guild.id, 'server-management')) return;
   if (newState.channelId && newState.channelId === settings.tempVoiceJoinChannelId) {
     const category = settings.tempVoiceCategoryId ? await member.guild.channels.fetch(settings.tempVoiceCategoryId).catch(() => null) : null;
     const prefix = settings.tempVoicePrefix || '➕・';
@@ -271,6 +282,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   const settings = getGuildSettings(newMember.guild.id);
+  if (!isGuildModuleEnabled(newMember.guild.id, 'server-management')) return;
   if (!settings.verifiedRoleId || !settings.unverifiedRoleId) return;
   const lostVerified = oldMember.roles.cache.has(settings.verifiedRoleId) && !newMember.roles.cache.has(settings.verifiedRoleId);
   if (!lostVerified || newMember.roles.cache.has(settings.unverifiedRoleId)) return;

@@ -27,7 +27,7 @@ test('community applications and anonymous confessions persist with guild isolat
     const publishing = await reviewConfession('guild-a',confession.confession.id,'staff-1','publishing');
     const published = await completeConfessionReview('guild-a',confession.confession.id,'published');
     const duplicateReview = await reviewConfession('guild-a',confession.confession.id,'staff-2','rejected');
-    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,publishing,published,duplicateReview}));
+    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmittedSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,publishing,published,duplicateReview}));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: process.cwd(), encoding: 'utf8',
@@ -44,7 +44,7 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.equal(out.moreInfoSnapshot.status, 'pending');
     assert.equal(out.moreInfoSnapshot.decision, 'more-info');
     assert.equal(out.resubmitted.updated, true);
-    assert.equal(out.resubmitted.application.decision, null);
+    assert.equal(out.resubmittedSnapshot.decision, null);
     assert.equal(out.stillPending.length, 1);
     assert.equal(out.approved.application.status, 'approved');
     assert.equal(out.duplicateDecision.error, 'already-reviewed');

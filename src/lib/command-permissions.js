@@ -42,10 +42,6 @@ export function normalizePermissionConfig(input = {}) {
   return { enabled: input.enabled === true, roles: clean(roles), channels: clean(channels) };
 }
 
-function hasAnyRole(member, ids) {
-  return ids.some(id => member?.roles?.cache?.has(id));
-}
-
 function isAdmin(interaction) {
   const permissions = interaction.memberPermissions;
   return interaction.guild?.ownerId === interaction.user.id ||
@@ -63,25 +59,24 @@ function isModerator(interaction) {
 }
 
 function matchRule(rules, target, subjectId) {
-  const exact = rules[target];
-  const broad = rules.all;
-  const rule = exact && (exact.allow.includes(subjectId) || exact.deny.includes(subjectId))
-    ? exact
-    : broad;
-  if (!rule) return null;
-  if (rule.deny.includes(subjectId)) return false;
-  if (rule.allow.includes(subjectId)) return true;
+  const candidates = [...new Set([target, target.split('.')[0], 'all'])];
+  for (const key of candidates) {
+    const rule = rules[key];
+    if (!rule) continue;
+    if (rule.deny.includes(subjectId)) return false;
+    if (rule.allow.includes(subjectId)) return true;
+  }
   return null;
 }
 
 function channelDecision(rules, target, channelId) {
-  const exact = rules[target];
-  if (exact?.deny.includes(channelId)) return false;
-  if (exact?.allow.length) return exact.allow.includes(channelId);
-  const broad = rules.all;
-  if (!broad) return null;
-  if (broad.deny.includes(channelId)) return false;
-  if (broad.allow.length) return broad.allow.includes(channelId);
+  const candidates = [...new Set([target, target.split('.')[0], 'all'])];
+  for (const key of candidates) {
+    const rule = rules[key];
+    if (!rule) continue;
+    if (rule.deny.includes(channelId)) return false;
+    if (rule.allow.length) return rule.allow.includes(channelId);
+  }
   return null;
 }
 

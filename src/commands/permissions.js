@@ -2,7 +2,6 @@ import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ChannelType } f
 import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
 import { createDefaultPermissionConfig, PERMISSION_TARGETS, updatePermissionRule } from '../lib/command-permissions.js';
 
-const targetChoices = PERMISSION_TARGETS.map(value => ({ name: value, value })).slice(0, 25);
 const actionChoices = [{ name: 'Allow', value: 'allow' }, { name: 'Deny', value: 'deny' }];
 
 export const data = new SlashCommandBuilder()
@@ -13,11 +12,11 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('view').setDescription('View the current VANTA permission rules.'))
   .addSubcommand(s => s.setName('role').setDescription('Allow or deny a role for a command or group.')
     .addStringOption(o => o.setName('action').setDescription('Allow or deny').setRequired(true).addChoices(...actionChoices))
-    .addStringOption(o => o.setName('target').setDescription('Command or command group').setRequired(true).addChoices(...targetChoices))
+    .addStringOption(o => o.setName('target').setDescription('Command or command group').setRequired(true).setAutocomplete(true))
     .addRoleOption(o => o.setName('role').setDescription('Role to configure').setRequired(true)))
   .addSubcommand(s => s.setName('channel').setDescription('Allow or block a command or group in a channel.')
     .addStringOption(o => o.setName('action').setDescription('Allow or deny').setRequired(true).addChoices(...actionChoices))
-    .addStringOption(o => o.setName('target').setDescription('Command or command group; use all for every command').setRequired(true).addChoices(...targetChoices))
+    .addStringOption(o => o.setName('target').setDescription('Command or command group; use all for every command').setRequired(true).setAutocomplete(true))
     .addChannelOption(o => o.setName('channel').setDescription('Channel to configure').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum).setRequired(true)))
   .addSubcommand(s => s.setName('reset').setDescription('Reset VANTA permission rules to recommended defaults.'));
 
@@ -69,4 +68,13 @@ export async function execute(i) {
       { name: 'Channel rules', value: channelLines.slice(0, 10).join('\n') || 'No custom channel rules.', inline: false },
     );
   return i.reply({ embeds: [embed], ephemeral: true });
+}
+
+export async function autocomplete(i) {
+  const focused = i.options.getFocused().toLowerCase();
+  const matches = PERMISSION_TARGETS
+    .filter(target => target.includes(focused))
+    .slice(0, 25)
+    .map(target => ({ name: target, value: target }));
+  return i.respond(matches);
 }

@@ -74,13 +74,16 @@ export async function execute(interaction) {
 
   const thread = getModmailThreadByChannel(interaction.guildId, interaction.channelId);
   if (!thread || thread.status !== 'open') return interaction.reply({ content: 'This channel is not an open VANTA modmail conversation.', ephemeral: true });
+  const actorMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
   const isStaff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)
-    || (settings.modmailStaffRoleId && interaction.member?.roles?.cache?.has(settings.modmailStaffRoleId));
+    || Boolean(settings.modmailStaffRoleId && actorMember?.roles?.cache?.has(settings.modmailStaffRoleId));
   if (interaction.user.id !== thread.userId && !isStaff) {
     return interaction.reply({ content: 'Only the member who opened this conversation or the configured staff team can close it.', ephemeral: true });
   }
   await closeModmailThread(interaction.guildId, interaction.channelId, interaction.user.id);
-  await interaction.channel.permissionOverwrites.edit(thread.userId, { ViewChannel: false, SendMessages: false }).catch(() => null);
+  const accessRevoked = await interaction.channel.permissionOverwrites.edit(thread.userId, { ViewChannel: false, SendMessages: false }).then(() => true).catch(() => false);
   await interaction.channel.setTopic('vanta-modmail-closed:' + interaction.guildId + ':' + thread.userId).catch(() => null);
-  await interaction.reply({ content: '🔒 This modmail conversation is closed. Staff can still access the transcript.' });
+  await interaction.reply({ content: accessRevoked
+    ? '🔒 This modmail conversation is closed. The member can no longer view it; staff can still access the transcript.'
+    : 'The conversation was marked closed, but I could not revoke the member\'s channel access. Staff should check this channel\'s permissions manually.' });
 }

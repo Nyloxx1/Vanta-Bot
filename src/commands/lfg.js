@@ -156,24 +156,27 @@ export async function execute(interaction, client) {
   if (!post) return interaction.reply({ content: 'I could not find that group in this server.', ephemeral: true });
 
   if (sub === 'join') {
+    await interaction.deferReply({ ephemeral: true });
     const result = await joinLfgPost(interaction.guildId, id, interaction.user.id);
-    if (result.error) return interaction.reply({ content: lfgError(result.error), ephemeral: true });
+    if (result.error) return interaction.editReply({ content: lfgError(result.error) });
     await syncLfgMessage(interaction.guild, result.post);
     const notified = await notifyHost(client, result.post, interaction.user);
-    return interaction.reply({ content: '✅ You joined **' + id + '** (' + result.post.players.length + '/' + result.post.slots + ' players).' + (notified ? ' The host has been notified by DM.' : ' I could not DM the host; they may have DMs disabled.'), ephemeral: true });
+    return interaction.editReply({ content: '✅ You joined **' + id + '** (' + result.post.players.length + '/' + result.post.slots + ' players).' + (notified ? ' The host has been notified by DM.' : ' I could not DM the host; they may have DMs disabled.') });
   }
 
   if (sub === 'leave') {
+    await interaction.deferReply({ ephemeral: true });
     const result = await leaveLfgPost(interaction.guildId, id, interaction.user.id);
-    if (result.error) return interaction.reply({ content: lfgError(result.error), ephemeral: true });
+    if (result.error) return interaction.editReply({ content: lfgError(result.error) });
     await syncLfgMessage(interaction.guild, result.post);
-    return interaction.reply({ content: result.post.status === 'closed' ? 'The group was closed because its host left.' : 'You left **' + id + '**.', ephemeral: true });
+    return interaction.editReply({ content: result.post.status === 'closed' ? 'The group was closed because its host left.' : 'You left **' + id + '**.' });
   }
 
+  await interaction.deferReply({ ephemeral: true });
   const result = await closeLfgPost(interaction.guildId, id, interaction.user.id);
-  if (result.error) return interaction.reply({ content: lfgError(result.error), ephemeral: true });
+  if (result.error) return interaction.editReply({ content: lfgError(result.error) });
   await syncLfgMessage(interaction.guild, result.post);
-  return interaction.reply({ content: 'Closed gaming group **' + id + '**.', ephemeral: true });
+  return interaction.editReply({ content: 'Closed gaming group **' + id + '**.' });
 }
 
 export async function handleComponent(interaction, client) {
@@ -188,29 +191,28 @@ export async function handleComponent(interaction, client) {
   }
 
   if (action === 'join') {
+    await interaction.deferReply({ ephemeral: true });
     const result = await joinLfgPost(interaction.guildId, rawId, interaction.user.id);
     if (result.error) {
-      await interaction.reply({ content: lfgError(result.error), ephemeral: true });
       if (result.post) await syncLfgMessage(interaction.guild, result.post);
-      return;
+      return interaction.editReply({ content: lfgError(result.error) });
     }
-    await interaction.deferReply({ ephemeral: true });
     await syncLfgMessage(interaction.guild, result.post);
     const notified = await notifyHost(client, result.post, interaction.user);
     return interaction.editReply({ content: '✅ You joined **' + rawId + '** (' + result.post.players.length + '/' + result.post.slots + ' players).' + (notified ? ' The host has been notified by DM.' : ' I could not DM the host; they may have DMs disabled.') });
   }
 
   if (action === 'leave') {
-    const result = await leaveLfgPost(interaction.guildId, rawId, interaction.user.id);
-    if (result.error) return interaction.reply({ content: lfgError(result.error), ephemeral: true });
     await interaction.deferReply({ ephemeral: true });
+    const result = await leaveLfgPost(interaction.guildId, rawId, interaction.user.id);
+    if (result.error) return interaction.editReply({ content: lfgError(result.error) });
     await syncLfgMessage(interaction.guild, result.post);
     return interaction.editReply({ content: result.post.status === 'closed' ? 'The host left, so this group has been closed.' : 'You left **' + rawId + '**.' });
   }
 
-  const result = await closeLfgPost(interaction.guildId, rawId, interaction.user.id);
-  if (result.error) return interaction.reply({ content: lfgError(result.error), ephemeral: true });
   await interaction.deferReply({ ephemeral: true });
+  const result = await closeLfgPost(interaction.guildId, rawId, interaction.user.id);
+  if (result.error) return interaction.editReply({ content: lfgError(result.error) });
   await syncLfgMessage(interaction.guild, result.post);
   return interaction.editReply({ content: '🔒 You closed **' + rawId + '**.' });
 }

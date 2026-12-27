@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -6,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -19,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -93,6 +94,32 @@ export function getCases(guildId, userId) {
   return state.cases.filter((entry) => entry.guildId === guildId && (!userId || entry.userId === userId));
 }
 
+
+export async function createAppeal(entry) {
+  const id = 'AP-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+  const appeal = { ...entry, id, status: 'pending', submittedAt: new Date().toISOString(), reviewedAt: null, reviewerId: null, decisionNote: null };
+  state.appeals.push(appeal);
+  await saveStore();
+  return appeal;
+}
+export function getAppeals(guildId, status = null) {
+  return state.appeals.filter(item => item.guildId === guildId && (!status || item.status === status));
+}
+export function getAppeal(guildId, appealId) {
+  return state.appeals.find(item => item.guildId === guildId && item.id.toLowerCase() === appealId.toLowerCase()) ?? null;
+}
+export async function reviewAppeal(guildId, appealId, reviewerId, status, decisionNote) {
+  if (!['accepted', 'denied'].includes(status)) throw new Error('Appeal decisions must be accepted or denied.');
+  const appeal = getAppeal(guildId, appealId);
+  if (!appeal) return { error: 'not-found' };
+  if (appeal.status !== 'pending') return { error: 'already-reviewed', appeal };
+  appeal.status = status;
+  appeal.reviewedAt = new Date().toISOString();
+  appeal.reviewerId = reviewerId;
+  appeal.decisionNote = decisionNote || '';
+  await saveStore();
+  return { appeal };
+}
 export function getGuildSettings(guildId) {
   const defaults = {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },

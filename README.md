@@ -31,7 +31,7 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 
-Additional command roots include `/help`, `/vanta`, `/configure`, `/channels`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
+Additional command roots include `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
 
 ## Main systems
 

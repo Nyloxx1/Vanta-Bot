@@ -180,8 +180,8 @@ client.on(Events.MessageCreate, async (message) => {
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
   const massMention = guildSettings.massMentionProtection;
   if (isGuildModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
-    const hasEveryone = /@everyone\b/i.test(message.content);
-    const hasHere = /@here\b/i.test(message.content);
+    const hasEveryone = message.mentions.everyone && /@everyone\b/i.test(message.content);
+    const hasHere = message.mentions.everyone && /@here\b/i.test(message.content);
     const mentionCount = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 1 : 0);
     let massMentionReason = null;
     if (massMention.blockEveryone && hasEveryone) massMentionReason = '@everyone mention';

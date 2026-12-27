@@ -147,7 +147,7 @@ export function getApplications(guildId,status=null) { return state.applications
 export async function decideApplication(guildId,id,reviewerId,decision,note='',expectedRevision=null) {
   if(!['approved','denied','more-info'].includes(decision)) throw new Error('Invalid application decision.');
   const item=state.applications.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
-  if(!item)return {error:'not-found'}; if(expectedRevision!==null&&item.revision!==expectedRevision)return {error:'stale',application:item}; if(item.status!=='pending')return {error:'already-reviewed',application:item};
+  if(!item)return {error:'not-found'}; if(expectedRevision!==null&&(item.revision??1)!==expectedRevision)return {error:'stale',application:item}; if(item.status!=='pending')return {error:'already-reviewed',application:item};
   item.status=decision==='more-info'?'pending':decision;item.decision=decision;item.reviewedAt=new Date().toISOString();item.reviewerId=reviewerId;item.note=String(note).slice(0,500);await saveStore();return {application:item};
 }
 export async function createConfession(entry) {

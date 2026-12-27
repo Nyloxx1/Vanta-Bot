@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +20,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -72,7 +72,7 @@ export async function addWarning(entry) {
   const key = entry.guildId + ':' + entry.userId;
   state.warnings[key] ??= [];
   state.warnings[key].push(entry);
-  state.cases.push({ ...entry, type: 'WARN' });
+  state.cases.push({ ...entry, caseId: 'CASE-' + crypto.randomUUID().slice(0, 8).toUpperCase(), type: 'WARN' });
   await saveStore();
   return state.warnings[key].length;
 }
@@ -86,8 +86,52 @@ export async function clearWarnings(guildId, userId) {
 }
 
 export async function addCase(entry) {
-  state.cases.push(entry);
+  const saved = { ...entry, caseId: entry.caseId || 'CASE-' + crypto.randomUUID().slice(0, 8).toUpperCase() };
+  state.cases.push(saved);
   await saveStore();
+  return saved;
+}
+
+export async function addModeratorNote(entry) {
+  if (!entry?.guildId || !entry?.userId || !entry?.moderatorId || typeof entry.note !== 'string' || !entry.note.trim() || entry.note.trim().length > 1000) {
+    throw new Error('A moderator note needs a guild, member, moderator and 1–1000 characters of text.');
+  }
+  const note = { id: 'NOTE-' + crypto.randomUUID().slice(0, 8).toUpperCase(), guildId: entry.guildId, userId: entry.userId, moderatorId: entry.moderatorId, note: entry.note.trim(), createdAt: new Date().toISOString() };
+  state.moderatorNotes.push(note);
+  await saveStore();
+  return note;
+}
+
+export function getModeratorNotes(guildId, userId) {
+  return state.moderatorNotes.filter(note => note.guildId === guildId && note.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createModmailThread(entry) {
+  if (!entry?.guildId || !entry?.channelId || !entry?.userId) throw new Error('A modmail thread needs a guild, channel and member.');
+  const existing = getOpenModmailThread(entry.guildId, entry.userId);
+  if (existing) return { error: 'already-open', thread: existing };
+  const thread = { id: 'MOD-' + crypto.randomUUID().slice(0, 8).toUpperCase(), guildId: entry.guildId, channelId: entry.channelId, userId: entry.userId, status: 'open', createdAt: new Date().toISOString(), closedAt: null, closedBy: null };
+  state.modmailThreads.push(thread);
+  await saveStore();
+  return { thread };
+}
+
+export function getOpenModmailThread(guildId, userId) {
+  return state.modmailThreads.find(thread => thread.guildId === guildId && thread.userId === userId && thread.status === 'open') ?? null;
+}
+
+export function getModmailThreadByChannel(guildId, channelId) {
+  return state.modmailThreads.find(thread => thread.guildId === guildId && thread.channelId === channelId) ?? null;
+}
+
+export async function closeModmailThread(guildId, channelId, actorId) {
+  const thread = getModmailThreadByChannel(guildId, channelId);
+  if (!thread || thread.status !== 'open') return { error: 'not-open' };
+  thread.status = 'closed';
+  thread.closedAt = new Date().toISOString();
+  thread.closedBy = actorId;
+  await saveStore();
+  return { thread };
 }
 
 export function getCases(guildId, userId) {

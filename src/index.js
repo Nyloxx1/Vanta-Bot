@@ -83,6 +83,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   if (interaction.isButton() && interaction.customId === 'vanta_verify') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
+    if (!isGuildModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
     const settings = getGuildSettings(interaction.guildId);
     if (!settings.verificationRoleId) return interaction.reply({ content: 'Verification is not configured yet. Ask a server administrator.', ephemeral: true });
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
@@ -101,6 +102,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   if (interaction.isModalSubmit() && interaction.customId === 'vanta_verify_captcha') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
+    if (!isGuildModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
     const key = interaction.guildId + ':' + interaction.user.id;
     const challenge = verificationChallenges.get(key);
     verificationChallenges.delete(key);
@@ -314,6 +316,7 @@ setInterval(async () => {
   backgroundTaskRunning = true;
   try {
   for (const reminder of getDueReminders()) {
+    if (!isGuildModuleEnabled(reminder.guildId, 'community')) continue;
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
     await removeReminder(reminder.id);
@@ -322,6 +325,7 @@ setInterval(async () => {
   const birthdayDate = nowDate.toISOString().slice(5, 10);
   const birthdayDateKey = nowDate.toISOString().slice(0, 10);
   for (const birthday of getBirthdaysToday(birthdayDate)) {
+    if (!isGuildModuleEnabled(birthday.guildId, 'community')) continue;
     const settings = getGuildSettings(birthday.guildId);
     if (!settings.birthdayChannelId || hasBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey)) continue;
     const channel = await client.channels.fetch(settings.birthdayChannelId).catch(() => null);
@@ -330,6 +334,7 @@ setInterval(async () => {
     if (sent) await markBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey);
   }
   for (const guild of client.guilds.cache.values()) {
+    if (!isGuildModuleEnabled(guild.id, 'community')) continue;
     for (const giveaway of getGiveaways(guild.id).filter(g => g.endsAt <= Date.now())) {
       const channel = await guild.channels.fetch(giveaway.channelId).catch(() => null);
       const message = channel?.isTextBased() ? await channel.messages.fetch(giveaway.id).catch(() => null) : null;

@@ -42,7 +42,7 @@ export function createServerSnapshot(guild, name, createdBy, now = Date.now()) {
       rateLimitPerUser: 'rateLimitPerUser' in channel ? channel.rateLimitPerUser : 0,
       bitrate: 'bitrate' in channel ? channel.bitrate : null,
       userLimit: 'userLimit' in channel ? channel.userLimit : null,
-      permissionOverwrites: channel.permissionOverwrites.cache.map(serializeOverwrite),
+      permissionOverwrites: [...channel.permissionOverwrites.cache.values()].map(serializeOverwrite),
     }));
   return {
     name: name.trim(),

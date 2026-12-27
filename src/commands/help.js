@@ -5,7 +5,7 @@ const GROUPS = {
   'Getting started': ['help', 'vanta', 'modules', 'bot'],
   'Server management': ['configure', 'snapshot', 'channels', 'server', 'lock', 'unlock', 'slowmode'],
   Moderation: ['moderation', 'appeal'],
-  Security: ['security'],
+  Security: ['security', 'raidprotection'],
   Community: ['ticket', 'community', 'poll', 'giveaway'],
   Gaming: ['lfg'],
   Progression: ['levels'],

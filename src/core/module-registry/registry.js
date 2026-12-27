@@ -2,7 +2,7 @@ const definitions = [
   { id: 'core', name: 'Core', description: 'Essential VANTA commands and bot information.', commands: ['help', 'vanta', 'modules', 'bot'], defaultEnabled: true, alwaysEnabled: true },
   { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and utilities.', commands: ['configure', 'snapshot', 'channels', 'server', 'lock', 'unlock', 'slowmode'], defaultEnabled: true },
   { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['moderation', 'appeal'], defaultEnabled: true },
-  { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['security'], defaultEnabled: true },
+  { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['security', 'raidprotection'], defaultEnabled: true },
   { id: 'community', name: 'Community', description: 'Tickets, announcements, polls, suggestions, birthdays and giveaways.', commands: ['ticket', 'community', 'poll', 'giveaway'], defaultEnabled: true },
   { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['levels'], defaultEnabled: true },
   { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, shops, inventory and pets.', commands: ['economy'], defaultEnabled: true },

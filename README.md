@@ -9,7 +9,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 ## Setup
 1. Clone or pull this repository.
 2. Run `npm install`.
-3. Copy `.env.example` to `.env` and fill in the token, application ID and optional test guild ID.
+3. Copy `.env.example` to `.env` and fill in the token, application ID and optional test guild ID. The SQLite database defaults to `data/vanta.sqlite`.
 4. In the Discord Developer Portal, open **Bot → Privileged Gateway Intents** and enable **Server Members Intent** and **Message Content Intent**. These are required for welcome/join events, message logging and automod. VANTA also listens for voice-state events for temporary voice rooms.
 5. Invite VANTA with the `bot` and `applications.commands` scopes. Grant the permissions needed by the modules you use; do not grant Administrator by default.
 6. Run `npm run commands:deploy`.
@@ -65,7 +65,7 @@ Use `/setlogs` to choose the channel for deleted/edited message and member join/
 - Economy and inventory are enabled for small servers. Trading and multi-instance transactional storage are not implemented.
 
 ## Current implementation notes
-- Temporary voice room IDs and per-server channel/level/raid settings are stored in `data/store.json`.
+- Temporary voice room IDs and per-server channel/level/raid settings are stored in SQLite.
 - Self-role allowlists are stored per server; existing settings are preserved.
 - Embed builder previews are ephemeral and expire after five minutes; confirm before posting.
 - Raid protection is alert-only. It deliberately does not automatically ban, timeout or lockdown members.
@@ -92,7 +92,7 @@ VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not nee
 - `/ticket` and `/ticket-close` create and close private support channels.
 
 ### Important limitations
-- JSON storage is suitable for a small single-instance setup, not heavy multi-instance hosting. Back up `data/store.json`.
+- SQLite is intended for a single running bot process. Back up the database regularly and confirm Wispbyte's storage is persistent before switching the live bot.
 - Reminders and giveaway timers are processed by the running bot; keep the bot process online.
 - Birthday announcements use the host's UTC date and are sent once per member per calendar day.
 - Trading, crafting, pet progression, PostgreSQL migration remain future work.

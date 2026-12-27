@@ -37,7 +37,7 @@ Additional command roots include `/application` (member applications and staff r
 
 - **Moderation and security:** moderation actions and case history, automod filters, raid-protection alerts and moderation appeals.
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
-- **Community:** tickets, polls, suggestions, announcements, birthdays, reminders and giveaways.
+- **Community:** tickets, polls, suggestions, announcements, birthdays, reminders, giveaways, applications, anonymous confessions and a configurable starboard.
 - **Gaming:** LFG sessions with create, list, join, leave and close actions.
 - **Progression and economy:** XP, leaderboards, V-Coins, daily rewards, work, payments, shop items, inventories and pets.
 - **Permissions:** configure role-based command access, restrict commands by channel, choose preferred command channels, and control where public command responses may appear. Explicitly ephemeral responses remain private and can be used in any channel.

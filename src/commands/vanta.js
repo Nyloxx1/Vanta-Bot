@@ -101,7 +101,7 @@ export async function execute(i, client) {
     if (definition.type === 'channel') {
       const channel = await i.guild.channels.fetch(parsed.value).catch(() => null);
       if (!channel?.isTextBased()) return i.reply({ content: 'Choose a text channel that exists in this server.', ephemeral: true });
-      if (!channel.permissionsFor(i.guild.members.me)?.has(PermissionFlagsBits.ViewChannel)) return i.reply({ content: 'I cannot view that channel. Give VANTA View Channel permission first.', ephemeral: true });
+      const botMember = i.guild.members.me ?? await i.guild.members.fetchMe().catch(() => null);\n      const channelPermissions = botMember ? channel.permissionsFor(botMember) : null;\n      if (!channelPermissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) return i.reply({ content: 'VANTA needs View Channel and Send Messages in that channel before it can be configured here.', ephemeral: true });
     }
     const current = getGuildSettings(i.guildId);
     if (key === 'leveling.minXp' && parsed.value > current.leveling.maxXp) return i.reply({ content: 'Minimum XP cannot be higher than the current maximum XP.', ephemeral: true });

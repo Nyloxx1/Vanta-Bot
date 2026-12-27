@@ -34,6 +34,7 @@ export async function execute(interaction) {
     if (!settings.modmailStaffRoleId) return interaction.reply({ content: 'Modmail has not been configured. Ask an administrator to run /modmail setup first.', ephemeral: true });
     const staffRole = await interaction.guild.roles.fetch(settings.modmailStaffRoleId).catch(() => null);
     if (!staffRole) return interaction.reply({ content: 'The configured modmail staff role no longer exists. Ask an administrator to run /modmail setup again.', ephemeral: true });
+    const reason = interaction.options.getString('reason').trim();
     const existing = getOpenModmailThread(interaction.guildId, interaction.user.id);
     if (existing) {
       const channel = await interaction.guild.channels.fetch(existing.channelId).catch(() => null);
@@ -59,14 +60,14 @@ export async function execute(interaction) {
       ],
       reason: 'VANTA modmail conversation opened by ' + interaction.user.tag
     });
-    const saved = await createModmailThread({ guildId: interaction.guildId, channelId: channel.id, userId: interaction.user.id });
+    const saved = await createModmailThread({ guildId: interaction.guildId, channelId: channel.id, userId: interaction.user.id, reason });
     if (saved.error) {
       await channel.delete('Duplicate modmail conversation').catch(() => null);
       const current = await interaction.guild.channels.fetch(saved.thread.channelId).catch(() => null);
       return interaction.reply({ content: current ? 'You already have an open conversation: ' + current : 'A conversation is already being opened. Please try again in a moment.', ephemeral: true });
     }
     await channel.send({
-      content: '✉️ **Modmail conversation opened**\nMember: <@' + interaction.user.id + '>\nStaff: ' + staffRole + '\nReference: **' + saved.thread.id + '**\n\nPlease keep replies in this private channel. Staff and the member can both respond here. Use /modmail close when the conversation is finished.',
+      content: '✉️ **Modmail conversation opened**\nMember: <@' + interaction.user.id + '>\nStaff: ' + staffRole + '\nReference: **' + saved.thread.id + '**\nReason: ' + reason + '\n\nPlease keep replies in this private channel. Staff and the member can both respond here. Use /modmail close when the conversation is finished.',
       allowedMentions: { users: [interaction.user.id], roles: [staffRole.id] }
     });
     return interaction.reply({ content: 'Your private conversation is ready: ' + channel, ephemeral: true });

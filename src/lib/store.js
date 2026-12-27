@@ -155,7 +155,7 @@ export async function createConfession(entry) {
   state.confessions.push(confession);await saveStore();return {confession};
 }
 export async function reviewConfession(guildId,id,reviewerId,decision) {
-  if(!['published','rejected'].includes(decision))throw new Error('Invalid confession decision.');
+  if(!['publishing','rejected'].includes(decision))throw new Error('Invalid confession decision.');
   const item=state.confessions.find(x=>x.guildId===guildId&&x.id.toLowerCase()===String(id).toLowerCase());
   if(!item)return {error:'not-found'};if(item.status!=='pending')return {error:'already-reviewed',confession:item};
   item.status=decision;item.reviewerId=reviewerId;item.reviewedAt=new Date().toISOString();await saveStore();return {confession:item};

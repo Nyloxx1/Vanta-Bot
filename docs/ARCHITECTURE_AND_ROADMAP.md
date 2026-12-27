@@ -1,0 +1,433 @@
+# VANTA Architecture and Implementation Roadmap
+
+**Status:** Proposed architecture  
+**Target repository:** `Nyloxx1/Vanta-Bot`  
+**Runtime baseline:** Node.js 22 LTS (target baseline for the SQLite implementation)  
+**Application:** Discord.js v14, JavaScript ES modules  
+**Product direction:** All-in-one Discord bot, command-first; no required website or dashboard
+
+This document is the technical source of truth for VANTA's next development stages. It describes the intended architecture and delivery order; it does not claim that future systems are already implemented.
+
+## 1. Architecture decisions
+
+| Area | Decision |
+|---|---|
+| Persistence | SQLite for the first production database; PostgreSQL adapter later |
+| Database access | Repository interfaces; feature modules must not issue raw SQL |
+| Module model | Independently enabled and configured per guild |
+| AI | Optional provider integration; disabled by default |
+| Interaction surface | Discord slash commands, buttons, select menus and modals |
+| Runtime | One bot process initially; design jobs and persistence for safe future horizontal scaling |
+| Deployment | Continue supporting Wispbyte; persistent storage and backups are mandatory |
+| Delivery | Small feature branches and draft PRs, merged only after checks and review |
+
+### Core principles
+
+1. **Guild isolation:** Every guild-owned record is scoped by `guild_id`; cross-guild reads and writes must be impossible by default.
+2. **Module independence:** Disabling one module must not disable unrelated commands or event handlers.
+3. **Service boundaries:** Commands validate input and call services. Services implement business rules. Repositories persist data.
+4. **Safe defaults:** New modules start disabled where they can affect moderation, permissions, notifications, spending or external services.
+5. **No silent destructive actions:** Bulk edits, restores, role changes, moderation escalations and automation workflows require previews, confirmations or explicit configured policies.
+6. **Backward compatibility:** Existing JSON data is imported without deleting the original file. Database migrations are versioned and repeatable.
+7. **Observable operation:** Errors, scheduled jobs, module state and important administrative actions are logged with useful context and without secrets.
+
+## 2. Current repository baseline
+
+The current `main` branch already contains the merged channel/server tools and self-role/automatic-emoji work (PRs #6 and #7). Existing systems include moderation commands and cases, automod, welcome/logging, channel and role utilities, temporary voice, self-role panels, leveling, economy, pets/collectibles, reminders, giveaways, birthdays, tickets, polls, suggestions and embed building.
+
+The main architectural constraint is `src/lib/store.js`: it currently owns JSON-file persistence for settings, warnings, cases, economy, XP, reminders, giveaways and birthdays. `src/index.js` also contains command loading, event routing and recurring background work. These are useful foundations, but they should be separated before adding many more large systems.
+
+The package currently targets Node.js 20+, uses Discord.js and dotenv, and has `npm run check` and `npm test`. The SQLite phase should explicitly move the runtime baseline to Node.js 22 LTS and verify that the Wispbyte runtime matches before deployment.
+
+## 3. Target project structure
+
+Move gradually; do not rename every existing file in one risky refactor.
+
+```text
+src/
+  app/
+    create-client.js
+    load-modules.js
+    interaction-router.js
+    event-router.js
+    lifecycle.js
+  commands/                 # Discord command entry points, grouped by module over time
+  events/                   # Thin Discord event adapters
+  modules/
+    moderation/
+      manifest.js
+      commands/
+      events/
+      services/
+      repositories/
+    security/
+    server-management/
+    community/
+    progression/
+    economy/
+    gaming/
+    automation/
+    analytics/
+    ai/
+  core/
+    config/
+    permissions/
+    errors/
+    logger/
+    events/
+    scheduler/
+    module-registry/
+    validation/
+  infrastructure/
+    database/
+      connection.js
+      migrate.js
+      migrations/
+      repositories/
+      sqlite/
+      postgres/
+    discord/
+    providers/
+  shared/
+    embeds/
+    components/
+    time/
+    ids/
+scripts/
+  check.js
+  deploy-commands.js
+  migrate-json-to-sqlite.js
+  backup-database.js
+tests/
+  unit/
+  integration/
+  fixtures/
+data/                       # Runtime data; never commit database or backups
+docs/
+  ARCHITECTURE_AND_ROADMAP.md
+```
+
+### Module manifest contract
+
+Each module should expose a manifest with a stable identifier, version, default state, required Discord permissions/intents, commands, event subscriptions, settings schema and lifecycle hooks. The module registry validates manifests at startup.
+
+Suggested shape (illustrative):
+
+```js
+export const manifest = {
+  id: 'moderation',
+  version: 1,
+  defaultEnabled: true,
+  requiredBotPermissions: ['ModerateMembers', 'ViewAuditLog'],
+  commands: [],
+  events: [],
+  settingsSchema: {},
+  async setup(context) {},
+  async shutdown(context) {},
+};
+```
+
+The loader should isolate module startup failures: report the failing module, disable that module for the process, and keep unrelated modules online. A module must not register duplicate command names or duplicate event subscriptions.
+
+## 4. Module configuration model
+
+Store a guild's module state separately from its module-specific settings.
+
+- `guild_modules(guild_id, module_id, enabled, config_json, updated_at)`
+- `guild_settings(guild_id, setting_key, value_json, updated_at)` only for genuinely shared settings.
+- Validate settings against each module's schema when saving and when loading.
+- Provide `/vanta modules`, `/vanta module enable`, `/vanta module disable` and `/vanta module config` (or a grouped equivalent).
+- Show dependencies and missing bot permissions before enabling a module.
+- Module disable should stop new event handling and scheduled jobs but preserve stored data.
+- Re-enabling a module should resume from persisted state without duplicating jobs or panels.
+
+Default policy:
+- Safe utility/community modules may be enabled by default.
+- Security actions, automod enforcement, automation workflows, AI, analytics retention and economy trading should require explicit configuration.
+- Guild administrators can configure modules only with the appropriate Discord permissions.
+- Module settings must never grant a Discord permission the bot itself does not have.
+
+## 5. Database design: SQLite first, PostgreSQL later
+
+### SQLite deployment
+
+Use SQLite as the first relational database. Prefer a well-supported Node SQLite driver such as `better-sqlite3`, subject to a Node 22/Wispbyte compatibility check. Use one database connection per bot process, prepared statements, foreign keys, WAL mode, a busy timeout and explicit transactions for multi-row operations.
+
+Suggested environment settings:
+
+```env
+DATABASE_CLIENT=sqlite
+DATABASE_PATH=./data/vanta.sqlite
+DATABASE_BACKUP_DIR=./data/backups
+```
+
+The database and backup directory must be on persistent host storage. Never store the database in an ephemeral deployment directory. Do not commit `.sqlite`, `.db`, backup files or credentials.
+
+### Initial relational tables
+
+| Table | Purpose |
+|---|---|
+| `schema_migrations` | Applied migration IDs and timestamps |
+| `guild_modules` | Per-guild module enablement and configuration |
+| `guild_settings` | Shared guild settings |
+| `moderation_cases` | Warnings, timeouts, bans, notes, appeals and actor metadata |
+| `member_profiles` | Profile preferences, titles and public display settings |
+| `member_xp` | XP, level and progression state |
+| `economy_accounts` | Currency balances and account state |
+| `economy_ledger` | Immutable currency transaction history |
+| `inventory_items` | Member-owned item quantities and metadata |
+| `scheduled_jobs` | Durable reminders, giveaways, birthday notices and workflow jobs |
+| `self_roles` | Approved self-assignable roles and panel references |
+| `tickets` | Ticket lifecycle, opener, channel and status |
+| `events` | Community and gaming event records |
+| `event_participants` | RSVP and attendance state |
+| `automation_workflows` | Workflow definitions, version and enabled state |
+| `automation_runs` | Execution history, status and safe error details |
+| `audit_events` | Important VANTA configuration and system actions |
+
+Use integer Discord snowflakes stored as TEXT to avoid numeric precision loss. Add indexes for common filters, especially `(guild_id, user_id)`, `(guild_id, created_at)`, job due times and active workflow lookups. Add foreign keys where lifecycle rules are clear. Use UTC Unix milliseconds or ISO-8601 UTC consistently and document the chosen representation.
+
+### Economy integrity
+
+All balance-changing operations must run in a transaction and write an immutable ledger row. Transfers debit and credit both accounts atomically. Never trust a price, balance or reward amount supplied by a Discord interaction after the command has been validated; load authoritative values from the database. Add idempotency keys to prevent duplicate rewards when an interaction or job is retried.
+
+### JSON migration
+
+1. Stop the running bot and take a verified copy of `data/store.json`.
+2. Create and migrate the SQLite schema.
+3. Import each existing store section in a single transaction, preserving guild/user composite keys.
+4. Record import counts and rejected records in a migration report.
+5. Compare source and destination counts and selected balances/settings.
+6. Start VANTA in read/write SQLite mode only after verification.
+7. Keep the original JSON file untouched as a rollback source until the new deployment has been validated.
+8. Make the importer safe to re-run by using migration markers and unique constraints; never duplicate balances or ledger entries.
+
+### PostgreSQL path
+
+Define repository interfaces first and keep SQL dialect-specific code inside infrastructure adapters. When PostgreSQL is introduced, add a PostgreSQL adapter and integration tests, then run a controlled export/import. Do not use SQLite-specific SQL in module services. PostgreSQL is a later scaling option, not a reason to build multi-instance complexity now.
+
+## 6. Core runtime services
+
+### Command and interaction routing
+
+- Keep command files thin: parse options, validate permissions, call a service, format a response.
+- Route buttons, select menus and modals through registered component handlers with namespaced, versioned custom IDs.
+- Validate guild, user, message and workflow ownership on every component interaction.
+- Defer long-running interactions before Discord's response deadline.
+- Handle expired or stale component IDs with a useful ephemeral response.
+- Deploy global commands deliberately; use the test guild ID for fast development iteration.
+
+### Permission service
+
+Centralise checks for Discord permissions, configured staff/member roles, role hierarchy and bot capability. Commands must check both the invoking member's permission and the bot's own permission. Never assume Administrator. Sensitive operations should log actor, guild, target, reason and outcome.
+
+### Event bus
+
+Discord event listeners should translate Discord payloads into internal domain events such as `member.joined`, `message.flagged`, `level.reached` and `event.started`. Modules subscribe through the registry. Event handlers should be idempotent where retries or duplicate gateway delivery could otherwise create repeated rewards or actions.
+
+### Durable scheduler
+
+Replace the in-memory-only interval logic with a database-backed scheduler:
+- Persist job type, payload, due time, status, attempt count and last error.
+- Claim jobs safely and mark completion only after successful processing.
+- Retry transient failures with bounded exponential backoff.
+- Use idempotency keys for rewards and announcements.
+- Prevent overlapping scheduler runs.
+- Support cancellation, pause/resume and administrator inspection.
+- Keep job payloads versioned so future code can process old jobs safely.
+
+For the initial single-instance deployment, SQLite transactions are enough to claim jobs. Add distributed locking only when multiple workers are actually introduced.
+
+### Logging and health
+
+Use structured logs with levels, timestamps, module IDs, guild IDs and correlation IDs. Redact tokens, API keys, interaction secrets and private message content. Add `/vanta status` and `/serverhealth` checks for database connectivity, module load state, scheduler health, Discord permissions and backup age.
+
+## 7. Optional AI provider architecture
+
+AI must be an optional module and never a dependency of core commands.
+
+- Define a provider interface for text generation, moderation assistance and embeddings only when needed.
+- Keep provider implementations in `src/infrastructure/providers/ai/`.
+- Start with no provider configured and the AI module disabled.
+- Configure provider choice and limits per guild; keep API credentials in environment secrets or a secure secret store, not in guild JSON or ordinary database rows.
+- Add per-guild quotas, rate limits, timeouts, maximum input/output sizes and cost ceilings.
+- Provide a deterministic fallback when AI is unavailable.
+- Require human review for consequential moderation decisions. AI may flag or summarise; it must not independently ban, timeout or change permissions.
+- Do not send private ticket content, deleted messages or member data to external providers unless the server explicitly opts in and the user-facing policy is clear.
+- Keep AI logs minimal and avoid storing prompts/responses by default.
+
+Potential AI features later: server FAQ assistant, staff knowledge search, ticket categorisation, message summarisation and configurable content triage.
+
+## 8. Ordered implementation roadmap
+
+Each stage should be a separate PR or a small set of tightly related PRs. Do not begin the next major stage until its exit criteria pass.
+
+### Stage 0 — Baseline and safety
+
+**Deliverables**
+- Capture current command list, module behaviour, permissions and storage format.
+- Add test fixtures representing a real existing `store.json`.
+- Add database files and backup files to `.gitignore`.
+- Add a test-guild workflow and document Wispbyte's persistent storage/runtime settings.
+- Verify PR #6 and #7 features on a test Discord server before relying on them in production.
+
+**Exit criteria:** Existing checks pass; the original JSON data is backed up; deployment rollback steps are written down.
+
+### Stage 1 — Core architecture and database
+
+**Deliverables**
+- Raise Node engine to the selected Node 22 LTS baseline after confirming host support.
+- Add SQLite driver and connection lifecycle.
+- Add schema migration runner and initial schema.
+- Add repository interfaces and SQLite implementations.
+- Add JSON-to-SQLite importer and verification report.
+- Move warnings, cases, guild settings, XP, economy, reminders, giveaways and birthdays behind repositories.
+- Keep temporary compatibility wrappers where that reduces risk, then remove the JSON store from runtime after validation.
+- Add backup and restore scripts with integrity checks.
+
+**Exit criteria:** All existing commands work using SQLite; migration preserves existing data; restart does not lose state; backup restore is tested; unit and integration tests pass.
+
+### Stage 2 — Module registry and configuration
+
+**Deliverables**
+- Add module manifests, registry, dependency checks and lifecycle hooks.
+- Move command/event registration through the registry without changing user-facing command behaviour.
+- Add per-guild module settings and validation.
+- Add module status/enable/disable/configuration commands.
+- Add permission and capability preflight checks.
+
+**Exit criteria:** A module can be disabled for one guild without affecting another guild or other modules; disabled modules register no commands/events/jobs where appropriate; stored data is retained.
+
+### Stage 3 — Server management
+
+**Deliverables**
+- Harden current channels, templates, self-roles and temporary voice systems.
+- Add role/channel snapshot and safe restore preview.
+- Add onboarding flows and verification configuration.
+- Add bulk operations with previews, confirmations and audit records.
+- Add reusable server templates with dry-run previews.
+
+**Exit criteria:** Permission and hierarchy tests cover success/failure cases; restore never deletes or overwrites without explicit confirmation; module settings are isolated per guild.
+
+### Stage 4 — Moderation and security
+
+**Deliverables**
+- Expand moderation cases with notes, evidence references, appeals and searchable history.
+- Add configurable escalation policies and moderator audit statistics.
+- Add anti-phishing, anti-spam, mention-spam and raid signals.
+- Add security alerts for role/permission changes, webhook changes and bot additions where Discord exposes the events.
+- Add a threat monitor with alert-only defaults and explicit opt-in for enforcement policies.
+
+**Exit criteria:** False-positive handling and bypass roles are tested; no automatic high-impact punishment is enabled by default; every action is auditable.
+
+### Stage 5 — Progression and economy
+
+**Deliverables**
+- Member profiles, achievements, titles and badges.
+- Daily/weekly quests and seasonal progression.
+- Item rarity, crafting, trading and marketplace.
+- Economy ledger, atomic transfers, anti-duplication and admin adjustment audit.
+- Leaderboards with pagination and privacy settings.
+
+**Exit criteria:** Concurrent transaction tests prove no currency duplication or negative balance; rewards are idempotent; members can inspect transaction history.
+
+### Stage 6 — Gaming
+
+**Deliverables**
+- LFG listings with game, platform, region, rank, slots and expiry.
+- Temporary party channels and cleanup.
+- Teams, scrims, tournaments, brackets and match reporting.
+- Optional game-stat provider adapters where public APIs and terms allow.
+
+**Exit criteria:** Listings expire correctly; only authorised users can edit/close them; tournament state transitions are validated and persisted.
+
+### Stage 7 — Community and events
+
+**Deliverables**
+- Events, RSVP limits, waitlists, reminders and attendance.
+- Suggestions with review states and moderator actions.
+- Improved polls, giveaways and ticket lifecycle.
+- Member milestones and configurable community challenges.
+
+**Exit criteria:** All scheduled actions survive restarts; RSVP limits cannot be exceeded by concurrent clicks; user controls and privacy are documented.
+
+### Stage 8 — Automation engine
+
+**Deliverables**
+- Versioned workflow definitions with triggers, conditions and actions.
+- Allowlisted trigger/action registry; no arbitrary code execution.
+- Dry-run/test mode, approval gates and execution history.
+- Durable scheduled and delayed actions.
+- Rate limits, loop detection, maximum actions per run and per-guild quotas.
+- Pause/disable switch and safe failure behaviour.
+
+**Exit criteria:** Workflow tests cover duplicate events, retries, loops, permission loss and partial failure; risky actions require configured safeguards; every run is traceable.
+
+### Stage 9 — Analytics and advanced integrations
+
+**Deliverables**
+- Privacy-aware activity aggregates and server health scoring.
+- Retention controls and configurable data deletion.
+- External integration adapters and a documented, permission-scoped API only if a real use case requires it.
+- Optional AI provider module, quotas, human-review flow and fallback behaviour.
+- Operational status and diagnostics.
+
+**Exit criteria:** Analytics retention is configurable; external providers can be disabled cleanly; API access is authenticated, rate-limited and scoped; AI is off by default.
+
+## 9. Testing and quality gates
+
+Every PR must pass:
+- `npm run check`
+- `npm test`
+- Database migration tests from an empty database and from a fixture JSON store.
+- Repository tests for guild isolation and invalid input.
+- Permission/hierarchy tests for every command that changes Discord state.
+- Interaction tests for buttons, menus, modals, stale IDs and duplicate clicks.
+- Scheduler tests for restart recovery, retries and idempotency.
+- Security checks for secret leakage and untrusted user input.
+
+Add integration tests with a temporary SQLite database. Keep live Discord testing as a separate manual release checklist; CI passing does not prove Discord permissions, gateway intents or Wispbyte persistence are configured correctly.
+
+## 10. Release and deployment workflow
+
+1. Create a focused feature branch from `main`.
+2. Implement one bounded change and add tests/documentation.
+3. Open a draft PR with scope, migration notes, risk and manual test steps.
+4. Wait for `npm run check` and `npm test` to pass.
+5. Review the diff and migration/rollback plan.
+6. Test on a private Discord test server.
+7. Mark ready and merge only after review.
+8. Confirm Wispbyte deploys the intended `main` commit and has persistent storage.
+9. Back up the database before migrations or releases that change schema.
+10. Deploy, run command registration when slash-command definitions change, restart and inspect logs.
+11. Test critical commands in Discord and retain the previous known-good deployment/database backup until verified.
+
+Never put the Discord token, AI provider key or database backup in GitHub. Use host environment variables for secrets. Do not make a website/dashboard a dependency of the bot.
+
+## 11. First implementation batch
+
+The first code batch should be deliberately narrow:
+
+1. Add this architecture document.
+2. Add database/backup paths to `.gitignore` and a persistent-storage deployment note.
+3. Add a SQLite connection module and migration runner.
+4. Add the first schema migration for `schema_migrations`, `guild_modules` and `guild_settings`.
+5. Add tests for fresh database creation, migration repeatability and guild isolation.
+6. Add the JSON importer only after the schema and repository contracts are reviewed.
+
+Do not convert every command to SQL in one PR. Move one data domain at a time, starting with guild settings and moderation records, then XP/economy, then scheduled jobs. Keep the bot deployable after every merged stage.
+
+---
+
+## Definition of done for VANTA 2.x
+
+VANTA 2.x is ready when:
+- Existing functionality is backed by SQLite and survives restarts.
+- Guild data is isolated and migrations/backups are tested.
+- Modules can be independently enabled, configured and disabled.
+- Commands, event handlers and jobs are registered through shared core services.
+- Economy operations are transactional and auditable.
+- Scheduled work is durable and idempotent.
+- Security actions are permission-checked and logged.
+- AI remains optional, quota-limited and off by default.
+- The bot runs without a website and can be deployed/recovered using documented Wispbyte steps.

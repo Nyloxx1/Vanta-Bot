@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 test('community applications and anonymous confessions persist with guild isolation and review states', () => {
   const directory = mkdtempSync(join(tmpdir(), 'vanta-stage3-'));
   const script = `
-    import { loadStore, createApplication, getApplications, decideApplication, createConfession, reviewConfession, updateGuildSettings, getGuildSettings } from './src/lib/store.js';
+    import { loadStore, createApplication, getApplications, decideApplication, createConfession, reviewConfession, completeConfessionReview, updateGuildSettings, getGuildSettings } from './src/lib/store.js';
     await loadStore();
     await updateGuildSettings('guild-a', { applicationReviewChannelId:'channel-review-a', communityStaffRoleId:'role-staff-a', confessionReviewChannelId:'conf-review-a', confessionChannelId:'conf-public-a' });
     const settingsA = getGuildSettings('guild-a');
@@ -24,7 +24,7 @@ test('community applications and anonymous confessions persist with guild isolat
     const confessionOtherGuild = await reviewConfession('guild-b',confession.confession.id,'staff-1','published');
     const published = await reviewConfession('guild-a',confession.confession.id,'staff-1','published');
     const duplicateReview = await reviewConfession('guild-a',confession.confession.id,'staff-2','rejected');
-    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfo,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,published,duplicateReview}));
+    process.stdout.write(JSON.stringify({settingsA,settingsB,app,duplicate,isolated,moreInfoSnapshot,resubmitted,stillPending,approved,duplicateDecision,confession,confessionOtherGuild,published,duplicateReview}));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: process.cwd(), encoding: 'utf8',
@@ -38,8 +38,8 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.match(out.app.application.id, /^APP-[A-F0-9]{8}$/);
     assert.equal(out.duplicate.error, 'already-pending');
     assert.equal(out.isolated.application.status, 'pending');
-    assert.equal(out.moreInfo.application.status, 'pending');
-    assert.equal(out.moreInfo.application.decision, 'more-info');
+    assert.equal(out.moreInfoSnapshot.status, 'pending');
+    assert.equal(out.moreInfoSnapshot.decision, 'more-info');
     assert.equal(out.stillPending.length, 1);
     assert.equal(out.approved.application.status, 'approved');
     assert.equal(out.duplicateDecision.error, 'already-reviewed');

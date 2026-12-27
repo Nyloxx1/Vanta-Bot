@@ -21,7 +21,7 @@ Module and setting names use autocomplete. Configuration values are parsed using
 
 ## Currently registered settings
 
-- **Security:** automod enabled, invite blocking, mention limit, raid protection enabled, raid threshold and minimum account age.
+- **Security:** automod enabled, invite blocking, mention limit, raid protection enabled, raid threshold and minimum account age, anti-nuke alert threshold/window, and mass-mention protection settings.
 - **Server management:** welcome and log channels.
 - **Community:** suggestions and birthday announcement channels.
 - **Progression:** minimum XP, maximum XP and XP cooldown.
@@ -41,3 +41,14 @@ Successful setting changes record the guild, actor, module, setting key, previou
 - Minimum XP cannot exceed maximum XP, and maximum XP cannot be lower than minimum XP.
 - The previous `/vanta` command finder remains available as `/vanta search`.
 - This control centre does not deploy VANTA or change any host configuration.
+
+
+## Stage 2 — Moderation, Modmail & Security (in progress)
+
+- `/modnote add` and `/modnote list` store private, guild-scoped staff notes. Members are not notified; note lookups are ephemeral.
+- `/modlogs` searches the moderation timeline by member, case reference and action type. New cases receive stable case references; older cases remain readable.
+- `/modmail setup` configures a staff role and optional category. `/modmail open` creates a private member/staff conversation channel, and `/modmail close` closes it while preserving staff access to the transcript.
+- Modmail channels deny visibility to @everyone and grant access only to the opener, configured staff role and VANTA.
+- `/security antinuke` configures destructive audit-log detection. It starts enabled with an alert-only policy and never automatically bans, kicks, strips roles or changes server settings. The bot needs the Guild Moderation gateway intent, View Audit Log permission and a configured `logChannelId` to deliver alerts.
+- `/security massmention` configures combined user/role/everyone mention limits and optional @everyone/@here blocking. It is disabled by default and staff with Manage Messages or Administrator bypass it.
+- Join-burst and young-account signals remain staff alerts only. Account age alone never triggers punishment.

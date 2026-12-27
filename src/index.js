@@ -1,4 +1,4 @@
-import { Client, Collection, Events, GatewayIntentBits, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
+import { Client, Collection, Events, GatewayIntentBits, AuditLogEvent, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } from 'discord.js';
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
@@ -15,6 +15,7 @@ const client = new Client({ intents: [
   GatewayIntentBits.GuildMessages,
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildVoiceStates,
+  GatewayIntentBits.GuildModeration,
 ] });
 client.commands = new Collection();
 client.commandHandlers = new Collection();
@@ -23,6 +24,8 @@ const xpCooldown = new Map();
 const verificationChallenges = new Map();
 const joinBursts = new Map();
 const raidAlertCooldown = new Map();
+const antiNukeEvents = new Map();
+const antiNukeAlertCooldown = new Map();
 
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
@@ -175,6 +178,25 @@ client.on(Events.MessageCreate, async (message) => {
   const guildSettings = getGuildSettings(message.guild.id);
   const settings = guildSettings.automod;
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
+  const massMention = guildSettings.massMentionProtection;
+  if (isGuildModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
+    const hasEveryone = message.mentions.everyone && /@everyone\b/i.test(message.content);
+    const hasHere = message.mentions.everyone && /@here\b/i.test(message.content);
+    const userMentionCount = [...message.content.matchAll(/<@!?(\d+)>/g)].filter(match => message.mentions.users.has(match[1])).length;
+    const roleMentionCount = [...message.content.matchAll(/<@&(\d+)>/g)].filter(match => message.mentions.roles.has(match[1])).length;
+    const mentionCount = userMentionCount + roleMentionCount + (message.mentions.everyone ? 1 : 0);
+    let massMentionReason = null;
+    if (massMention.blockEveryone && hasEveryone) massMentionReason = '@everyone mention';
+    else if (massMention.blockHere && hasHere) massMentionReason = '@here mention';
+    else if (mentionCount > massMention.maxMentions) massMentionReason = 'Mass mention (' + mentionCount + ' combined mentions)';
+    if (massMentionReason) {
+      const deleted = await message.delete().then(() => true).catch(() => false);
+      const reason = massMentionReason + (deleted ? '' : ' (VANTA could not delete the message)');
+      await addCase({ type: 'MASS_MENTION', guildId: message.guild.id, userId: message.author.id, moderatorId: client.user.id, reason, createdAt: new Date().toISOString() });
+      await sendLog(message.guild, { content: '🚨 **Mass-mention protection**\nMember: <@' + message.author.id + '>\nReason: ' + reason + '\nChannel: <#' + message.channel.id + '>' });
+      return;
+    }
+  }
   if (settings.enabled && isGuildModuleEnabled(message.guild.id, 'security') && !canBypassAutomod) {
     const content = message.content.toLowerCase();
     let reason = null;
@@ -221,6 +243,47 @@ client.on(Events.MessageCreate, async (message) => {
     const now = Date.now();
     for (const [entry, timestamp] of xpCooldown) if (now - timestamp > 3600000) xpCooldown.delete(entry);
   }
+});
+
+const destructiveAuditActions = new Set([
+  AuditLogEvent.ChannelDelete,
+  AuditLogEvent.RoleDelete,
+  AuditLogEvent.MemberBanAdd,
+  AuditLogEvent.MemberKick,
+  AuditLogEvent.MemberPrune,
+  AuditLogEvent.WebhookCreate,
+  AuditLogEvent.IntegrationDelete,
+  AuditLogEvent.BotAdd,
+  AuditLogEvent.EmojiDelete,
+  AuditLogEvent.StickerDelete,
+]);
+
+client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
+  if (!guild || !isGuildModuleEnabled(guild.id, 'security')) return;
+  const settings = getGuildSettings(guild.id).antiNuke;
+  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
+  const actorId = entry.executorId;
+  if (!actorId || actorId === client.user.id) return;
+
+  const now = Date.now();
+  const key = guild.id + ':' + actorId;
+  const recent = (antiNukeEvents.get(key) || []).filter(timestamp => now - timestamp < settings.windowSeconds * 1000);
+  recent.push(now);
+  antiNukeEvents.set(key, recent);
+  if (antiNukeEvents.size > 5000) {
+    for (const [storedKey, timestamps] of antiNukeEvents) {
+      if (!timestamps.length || now - timestamps[timestamps.length - 1] > 120000) antiNukeEvents.delete(storedKey);
+    }
+  }
+  if (recent.length < settings.threshold || now - (antiNukeAlertCooldown.get(key) || 0) < 300000) return;
+
+  antiNukeAlertCooldown.set(key, now);
+  antiNukeEvents.set(key, []);
+  const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
+  await sendLog(guild, {
+    content: '🚨 **Anti-nuke security alert**\nActor: <@' + actorId + '>\nDetected: **' + recent.length + '** destructive audit-log actions within **' + settings.windowSeconds + ' seconds**.\nLatest action: **' + actionName + '**\nVANTA is in alert-only mode: no automatic punishment or server changes were performed.',
+    allowedMentions: { parse: [] }
+  });
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {

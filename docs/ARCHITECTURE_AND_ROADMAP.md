@@ -431,3 +431,108 @@ VANTA 2.x is ready when:
 - Security actions are permission-checked and logged.
 - AI remains optional, quota-limited and off by default.
 - The bot runs without a website and can be deployed/recovered using documented Wispbyte steps.
+
+
+## 12. VANTA expansion suite — requested feature scope
+
+This section records the complete expansion requested for VANTA. It is an implementation scope, not a claim that these features already exist. Deliver the work as small, independently testable PRs. Existing commands and the current local-development workflow must remain usable between stages.
+
+### 12.1 Moderation and security
+
+| Feature | Behaviour and safety requirements |
+|---|---|
+| Modmail | Private user-to-staff conversations using threads or private ticket channels; staff replies are relayed safely; close/reopen, transcript controls and audit trail. |
+| Alt-account signals | Flag recently created accounts and configurable risk signals; alert staff by default; never automatically punish based on account age alone. |
+| Anti-nuke | Monitor supported audit-log events for destructive channel, role, webhook and ban bursts; alert-only by default; optional, narrowly scoped response policies with owner/staff exemptions and audit logs. |
+| Mass-mention protection | Detect configurable mention/everyone/here abuse, apply cooldowns or configured moderation actions, and respect bypass roles/channels. |
+| Moderator notes | Private, timestamped, author-attributed notes attached to a member and guild; searchable by authorised staff; never shown to the noted member by default. |
+| Full punishment history | Searchable chronological case timeline including actor, reason, evidence reference, duration, status and appeal outcome. |
+| Security alerts | Extend monitoring to permission/role changes, webhook changes, bot additions and suspicious join/message bursts where Discord exposes reliable events. |
+
+### 12.2 Community
+
+| Feature | Behaviour and safety requirements |
+|---|---|
+| Member applications | Configurable application forms, private staff review, approve/deny/request-more-info states and optional role assignment after hierarchy checks. |
+| Social feed | Opt-in member posts in a configured channel with report, delete and moderation controls. |
+| Anonymous confessions | Submissions go to a review queue before publication; protect submitter identity from public output while retaining a restricted abuse/audit trail. |
+| Starboard | Configurable reaction threshold, source-channel exclusions, one canonical starboard entry per message and update/removal handling. |
+| Invite tracking | Track invite-use deltas and vanity invite where supported; show inviter attribution with uncertainty clearly marked; never claim perfect attribution when Discord data is ambiguous. |
+| Member milestones | Configurable join anniversaries, activity milestones and server-specific celebrations with opt-out controls. |
+
+### 12.3 Gaming
+
+| Feature | Behaviour and safety requirements |
+|---|---|
+| Game statistics | Optional adapters for supported games and public APIs; provider terms, rate limits and account ownership must be respected. |
+| Advanced LFG | Extend existing interactive LFG with platform, region, rank, tags, expiry, recurring sessions, party channels and host controls. |
+| Teams | Persistent server teams with owners, members, roster limits, join requests and role/channel integration. |
+| Scrims and tournaments | Registration, seeding, bracket generation, match scheduling, result reporting, dispute state and staff override audit. |
+| Gaming profiles | Member-selected games, platform IDs/usernames, ranks and privacy controls. |
+| Game roles | Self-selectable game roles and optional verified role mappings; never grant arbitrary roles from untrusted provider data. |
+
+### 12.4 Server management and administration
+
+| Feature | Behaviour and safety requirements |
+|---|---|
+| Reaction-role panels | Persistent button/select panels with role allowlists, hierarchy validation and panel repair after restart. |
+| Auto-cleanup | Configurable retention for bot messages and selected channel content; dry-run preview; never bulk-delete member content by default. |
+| Scheduled messages | One-off and recurring messages with timezone-aware scheduling, preview, edit, pause, resume and cancellation. |
+| Channel activity analytics | Privacy-aware aggregate counts and active/inactive summaries; no invasive message-content surveillance. |
+| Snapshot restore | Expand existing snapshots with a diff/preview, confirmation, permission and role-hierarchy checks, rollback notes and rate-limited execution. |
+| Server templates | Reusable channel/role layouts with dry-run preview and explicit confirmation before applying changes. |
+| Custom command builder | Admin-created response, embed and allowlisted action commands; variables and cooldowns; no arbitrary JavaScript, shell commands or eval. |
+
+### 12.5 Progression and personalisation
+
+| Feature | Behaviour and safety requirements |
+|---|---|
+| Member profiles | Optional profile bio, favourite games, platform, achievements and selected display preferences with privacy controls. |
+| Achievements and badges | Server-scoped achievement definitions, unlock criteria and idempotent awards. |
+| Reputation | Member-to-member endorsements with cooldowns, abuse limits and opt-out/moderation controls. |
+| Quests and challenges | Daily/weekly goals, seasonal progression and rewards with durable jobs and duplicate-reward protection. |
+
+### 12.6 Optional AI
+
+- Server FAQ assistant using only administrator-approved knowledge sources.
+- Staff knowledge search and ticket categorisation/summaries.
+- Configurable message triage that only flags content for human review.
+- Provider adapters, per-guild opt-in, quotas, rate limits, cost ceilings and timeouts.
+- No AI-driven bans, timeouts, role changes or permission changes.
+- AI disabled by default; do not send private tickets or member data to an external provider without explicit server configuration.
+
+### 12.7 Command-first VANTA control system (no website)
+
+The control system is a first-class product feature, not a web dashboard. Administrators should be able to manage VANTA entirely inside Discord.
+
+**Control surfaces**
+- A /vanta command group for overview, status, setup, modules, settings, diagnostics and guided configuration.
+- Interactive setup wizard using ephemeral messages, buttons, select menus and modals.
+- Per-module configuration pages with current values, validation, reset-to-default and save/cancel.
+- Channel and role pickers rather than requiring raw IDs wherever Discord supports them.
+- Permission-aware previews that show missing bot permissions and role-hierarchy problems before saving.
+- A configuration summary and change history with actor, timestamp, old/new values (redacting secrets) and affected module.
+- /vanta diagnose to inspect module state, configured channels, required intents/permissions, scheduler and database health.
+- /vanta export and /vanta import for validated, secret-free configuration backups; imports require preview and confirmation.
+- /vanta help and contextual help generated from registered module schemas.
+
+**Control-system rules**
+1. Every setting is guild-scoped unless explicitly documented as process-wide.
+2. Every module exposes a schema, defaults, validation and help text; do not build a separate hard-coded settings UI for each feature.
+3. Config writes are validated, audited and atomic. Failed validation must not partially save.
+4. Only authorised administrators/staff may change settings; command permission rules and Discord permissions both apply.
+5. Sensitive values are never exposed in configuration views or exports.
+6. A module can be enabled, disabled, configured and diagnosed independently; disabling preserves data and stops that module's listeners/jobs.
+7. Provide safe defaults and guided setup, but never silently enable destructive security actions or external AI processing.
+
+### 12.8 Delivery sequence for the expansion suite
+
+1. **Control-plane foundation:** typed module settings schemas, reusable config repository/service, audit history, permission checks, /vanta overview and interactive config components. This is the prerequisite for making the growing feature set manageable.
+2. **Staff safety:** modmail, moderator notes, punishment timeline, invite tracking and security alert improvements.
+3. **Community engagement:** applications, starboard, confessions review queue, milestones and social feed.
+4. **Gaming expansion:** richer LFG, gaming profiles, teams, scrims and tournament brackets; add game-stat adapters only where supported.
+5. **Server operations:** reaction-role panels, scheduled messages, cleanup previews, activity aggregates, templates and safe snapshot restore.
+6. **Progression:** profiles, achievements, reputation, quests and seasonal challenges.
+7. **Automation and AI:** allowlisted workflow engine and optional AI integrations after permissions, quotas, audit and privacy controls are in place.
+
+Each item must have its own tests, documentation, module manifest/config schema, permission checks and manual Discord test steps. Related small features may share a PR, but do not combine the entire suite into one unreviewable change. Existing LFG channel posts and interactive buttons remain part of the gaming baseline. No stage authorises deployment; development remains local until the user explicitly says the project is ready.

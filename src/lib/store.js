@@ -269,6 +269,7 @@ export function getGuildSettings(guildId) {
     leveling: { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] },
     raidProtection: { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 },
     antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true },
+    threatMonitor: { enabled: true, roleChanges: true, webhookChanges: true, botAdditions: true, alertOnly: true },
     massMentionProtection: { enabled: false, maxMentions: 8, blockEveryone: true, blockHere: true },
     selfRoles: [], logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null,
     autoroleRoleId: null, birthdayChannelId: null, verificationChannelId: null,
@@ -287,6 +288,7 @@ export function getGuildSettings(guildId) {
     leveling: { ...defaults.leveling, ...(existing.leveling ?? {}) },
     raidProtection: { ...defaults.raidProtection, ...(existing.raidProtection ?? {}) },
     antiNuke: { ...defaults.antiNuke, ...(existing.antiNuke ?? {}), alertOnly: true },
+    threatMonitor: { ...defaults.threatMonitor, ...(existing.threatMonitor ?? {}), alertOnly: true },
     massMentionProtection: { ...defaults.massMentionProtection, ...(existing.massMentionProtection ?? {}) },
   };
   if (!Array.isArray(state.settings[guildId].leveling.rewards)) state.settings[guildId].leveling.rewards = [];
@@ -305,6 +307,7 @@ export async function updateGuildSettings(guildId, patch) {
     leveling: { ...current.leveling, ...(patch.leveling ?? {}) },
     raidProtection: { ...current.raidProtection, ...(patch.raidProtection ?? {}) },
     antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true },
+    threatMonitor: { ...current.threatMonitor, ...(patch.threatMonitor ?? {}), alertOnly: true },
     massMentionProtection: { ...current.massMentionProtection, ...(patch.massMentionProtection ?? {}) },
   };
   await saveStore();

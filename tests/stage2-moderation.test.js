@@ -17,13 +17,14 @@ test('moderator notes, modmail threads and case references persist safely per gu
     const notes = getModeratorNotes('guild-a', 'member-1');
     const isolatedNotes = getModeratorNotes('guild-b', 'member-1');
     const opened = await createModmailThread({ guildId: 'guild-a', userId: 'member-1', channelId: 'channel-1', reason: 'I need help with a moderation action.' });
+    const openedSnapshot = structuredClone(opened.thread);
     const duplicate = await createModmailThread({ guildId: 'guild-a', userId: 'member-1', channelId: 'channel-2' });
     await closeModmailThread('guild-a', 'channel-1', 'staff-1');
     const closed = getModmailThreadByChannel('guild-a', 'channel-1');
     const noOpenAfterClose = getOpenModmailThread('guild-a', 'member-1');
     const reopened = await createModmailThread({ guildId: 'guild-a', userId: 'member-1', channelId: 'channel-3' });
     const savedCase = await addCase({ guildId: 'guild-a', userId: 'member-1', moderatorId: 'staff-1', type: 'WARN', reason: 'Test', createdAt: new Date().toISOString() });
-    const output = { defaults, configured, note, notes, isolatedNotes, opened, duplicate, closed, noOpenAfterClose, reopened, savedCase, cases: getCases('guild-a') };
+    const output = { defaults, configured, note, notes, isolatedNotes, opened: { thread: openedSnapshot }, duplicate, closed, noOpenAfterClose, reopened, savedCase, cases: getCases('guild-a') };
     process.stdout.write(JSON.stringify(output));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {

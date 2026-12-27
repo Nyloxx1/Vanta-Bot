@@ -14,7 +14,7 @@ const ADMIN_ONLY = new Set([
   'configure', 'snapshot', 'security', 'raidprotection', 'automod', 'filterword',
   'modules.enable', 'modules.disable', 'server.autorole', 'server.setlogs',
   'server.setwelcome', 'server.setsuggestions', 'server.setbirthdays',
-  'server.health', 'server.info', 'levelconfig', 'permissions',
+  'server.health', 'levelconfig', 'permissions',
 ]);
 const MODERATOR_ONLY = new Set([
   'moderation', 'appeal.list', 'appeal.review', 'ticket.close',

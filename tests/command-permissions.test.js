@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PermissionFlagsBits } from 'discord.js';
-import { checkCommandPermission, createDefaultPermissionConfig, updatePermissionRule, enforcePublicResponseChannels } from '../src/lib/command-permissions.js';
+import { checkCommandPermission, createDefaultPermissionConfig, updatePermissionRule, updatePublicResponseChannels, enforcePublicResponseChannels } from '../src/lib/command-permissions.js';
 
 function interaction({ commandName = 'fun', subcommand = null, roles = [], channelId = 'general', permissions = [], ownerId = 'owner', userId = 'member' } = {}) {
   const bits = new Set(permissions);
@@ -78,6 +78,22 @@ test('moderators bypass channel restrictions but not administrator-only commands
 });
 
 
+test('removing a channel from unrestricted mode does not lock out every channel', () => {
+  const original = createDefaultPermissionConfig();
+  const result = updatePublicResponseChannels(original, 'remove', 'general');
+  assert.equal(result.changed, false);
+  assert.equal(result.config.publicResponseChannelIds, null);
+  assert.match(result.message, /allowed in every channel/);
+});
+
+test('adding a channel creates an allowlist and removing it updates the allowlist', () => {
+  const added = updatePublicResponseChannels(createDefaultPermissionConfig(), 'add', 'bot-commands');
+  assert.equal(added.changed, true);
+  assert.deepEqual(added.config.publicResponseChannelIds, ['bot-commands']);
+  const removed = updatePublicResponseChannels(added.config, 'remove', 'bot-commands');
+  assert.deepEqual(removed.config.publicResponseChannelIds, []);
+});
+
 function responseInteraction(channelId = 'general') {
   const calls = [];
   return {
@@ -88,6 +104,8 @@ function responseInteraction(channelId = 'general') {
     deferReply: async options => { calls.push(['deferReply', options]); },
     editReply: async payload => { calls.push(['editReply', payload]); },
     followUp: async payload => { calls.push(['followUp', payload]); },
+    update: async payload => { calls.push(['update', payload]); },
+    deferUpdate: async () => { calls.push(['deferUpdate']); },
   };
 }
 
@@ -123,5 +141,36 @@ test('public responses remain public in an allowed channel', async () => {
   enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
   const payload = { content: 'Public result' };
   await i.reply(payload);
+  assert.equal(i.calls[0][1], payload);
+});
+
+test('component update outside allowed channels becomes an ephemeral reply', async () => {
+  const i = responseInteraction('general');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  await i.update({ content: 'Updated component message' });
+  assert.equal(i.calls[0][0], 'reply');
+  assert.equal(i.calls[0][1].ephemeral, true);
+  assert.match(i.calls[0][1].content, /made private/);
+  assert.match(i.calls[0][1].content, /Updated component message/);
+});
+
+test('deferred component updates become private deferred replies', async () => {
+  const i = responseInteraction('general');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  await i.deferUpdate();
+  await i.editReply({ content: 'Private component result' });
+  assert.equal(i.calls[0][0], 'deferReply');
+  assert.equal(i.calls[0][1].ephemeral, true);
+  assert.equal(i.calls[1][0], 'editReply');
+  assert.match(i.calls[1][1].content, /made private/);
+  assert.match(i.calls[1][1].content, /Private component result/);
+});
+
+test('component updates remain unchanged in allowed channels', async () => {
+  const i = responseInteraction('bot-commands');
+  enforcePublicResponseChannels(i, { ...createDefaultPermissionConfig(), publicResponseChannelIds: ['bot-commands'] });
+  const payload = { content: 'Allowed component update' };
+  await i.update(payload);
+  assert.equal(i.calls[0][0], 'update');
   assert.equal(i.calls[0][1], payload);
 });

@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ChannelType } from 'discord.js';
 import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
-import { createDefaultPermissionConfig, PERMISSION_TARGETS, updatePermissionRule } from '../lib/command-permissions.js';
+import { createDefaultPermissionConfig, PERMISSION_TARGETS, updatePermissionRule, updatePublicResponseChannels } from '../lib/command-permissions.js';
 
 const actionChoices = [{ name: 'Allow', value: 'allow' }, { name: 'Deny', value: 'deny' }];
 const publicChannelChoices = [{ name: 'Add to allowed public-response channels', value: 'add' }, { name: 'Remove from allowed public-response channels', value: 'remove' }];
@@ -66,11 +66,9 @@ export async function execute(i) {
   if (sub === 'publicchannel') {
     const action = i.options.getString('action');
     const channel = i.options.getChannel('channel');
-    const existing = Array.isArray(current.publicResponseChannelIds) ? [...current.publicResponseChannelIds] : [];
-    const nextIds = action === 'add'
-      ? [...new Set([...existing, channel.id])]
-      : existing.filter(id => id !== channel.id);
-    await updateGuildSettings(i.guildId, { commandPermissions: { ...current, publicResponseChannelIds: nextIds } });
+    const result = updatePublicResponseChannels(current, action, channel.id);
+    if (!result.changed) return i.reply({ content: 'ℹ️ ' + result.message, ephemeral: true });
+    await updateGuildSettings(i.guildId, { commandPermissions: result.config });
     return i.reply({
       content: action === 'add'
         ? '✅ Public VANTA command responses are now allowed in ' + channel.toString() + '. Responses in other channels will be private.'

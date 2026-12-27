@@ -25,12 +25,17 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 
 ### Channel management
 `/slowmode`, `/lock`, `/unlock`, `/channels`, `/tempvoice`
-
 - Use `/channels roles` to assign your member and staff roles before creating private layouts.
 - `/channels create` and `/channels category` create channels with public, member, staff-only or announcement permissions.
 - `/channels template` creates a styled gaming, community or minimal layout. It requires a configured staff role and an explicit confirmation.
 - `/channels rename` restyles a channel with an emoji prefix. `/channels delete` requires a separate confirmation.
-- Category names use connected divider styling such as `━━ 📌 INFORMATION ━━`; channel names use emoji separators such as `💬・general`.
+- Channel and category names automatically receive a matching emoji when no custom emoji is supplied (for example, `red` → 🔴 and `pc` → 🖥️).
+
+### Self roles
+`/selfroles add`, `/selfroles remove`, `/selfroles panel`, `/selfroles list`
+- Admins add only approved roles to the self-role list.
+- `/selfroles panel` posts a public panel with buttons. Members press a role button to add or remove that role.
+- VANTA only assigns roles below its highest role and never exposes every server role to members. Up to 25 roles can be configured.
 
 ### Automod and setup
 `/automod`, `/filterword`, `/setlogs`, `/setwelcome`, `/autorole`, `/setbirthdays`, `/configure`
@@ -39,8 +44,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 `/poll`, `/announce`, `/say`, `/setsuggestions`, `/suggest`, `/embedbuilder`
 
 ### Server tools
-`/serverhealth`, `/raidprotection`, `/levelconfig`
-
+`/serverhealth`, `/raidprotection`, `/levelconfig`, `/tempvoice`
 - `/serverhealth` checks VANTA's core permissions and common configuration gaps.
 - `/raidprotection` configures join-spike and young-account alerts. It alerts staff only; it does not automatically punish or lock out members.
 - `/levelconfig` adjusts XP ranges/cooldowns and configures role rewards at specified levels.
@@ -50,7 +54,7 @@ VANTA is a modular all-in-one Discord community bot. The bot runs independently;
 Use `/automod` to enable/disable filtering, block Discord invite links, and configure mention and message-spam limits. Use `/filterword` to maintain blocked words. When enabled, VANTA checks messages for configured invite links, excessive mentions, filtered words and repeated-message bursts. Automod actions are written to moderation cases and the configured log channel.
 
 ## Logging and welcome messages
-Use `/setlogs` to choose the channel for deleted/edited message and member join/leave logs, plus automod actions. Use `/setwelcome` to configure a welcome channel and message. Supported placeholders are `{user}`, `{server}`, and `{count}`. Use `/autorole role` to give new members a role automatically. Use `/setbirthdays` to choose a birthday announcement channel; members can save their month and day with `/birthday`.
+Use `/setlogs` to choose the channel for deleted/edited message and member join/leave logs, plus automod actions. Use `/setwelcome` to configure a welcome channel and message. Supported placeholders are `{user}`, `{server}`, and `{count}`. Use `/autorole` to give new members a role automatically. Use `/setbirthdays` to choose a birthday announcement channel; members can save their month and day with `/birthday`.
 
 ## Persistence and safety
 - Warnings, moderation cases and per-server settings are stored in `data/store.json`.
@@ -62,12 +66,12 @@ Use `/setlogs` to choose the channel for deleted/edited message and member join/
 
 ## Current implementation notes
 - Temporary voice room IDs and per-server channel/level/raid settings are stored in `data/store.json`.
+- Self-role allowlists are stored per server; existing settings are preserved.
 - Embed builder previews are ephemeral and expire after five minutes; confirm before posting.
 - Raid protection is alert-only. It deliberately does not automatically ban, timeout or lockdown members.
 - Channel template creation is not destructive; it adds channels and never deletes existing channels.
 
 VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not need to stay on when the bot is hosted.
-
 
 ## Added feature modules
 
@@ -85,10 +89,10 @@ VANTA can run on a supported Node.js host such as Wispbyte. Your PC does not nee
 - `/remind` schedules a reminder while the bot is online.
 - `/birthday` saves a month/day for a member.
 - `/giveaway` starts a reaction-entry giveaway and automatically selects a winner when it ends.
-- `/ticket` and `/ticket-close` create and close private support channels. `/autorole` assigns a configured role to new members, and `/setbirthdays` enables automatic birthday announcements.
+- `/ticket` and `/ticket-close` create and close private support channels.
 
 ### Important limitations
-- JSON storage is suitable for a small single-PC setup, not heavy multi-instance hosting. Back up `data/store.json`.
-- Reminders and giveaway timers are processed by the running bot; keep the PC and bot process online.
+- JSON storage is suitable for a small single-instance setup, not heavy multi-instance hosting. Back up `data/store.json`.
+- Reminders and giveaway timers are processed by the running bot; keep the bot process online.
 - Birthday announcements use the host's UTC date and are sent once per member per calendar day.
-- Trading, crafting, pet progression, role menus and PostgreSQL migration remain future work.
+- Trading, crafting, pet progression, PostgreSQL migration remain future work.

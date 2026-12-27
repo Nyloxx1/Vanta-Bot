@@ -13,11 +13,12 @@ export async function clearWarnings(g,u){const k=g+':'+u,n=state.warnings[k]?.le
 export async function addCase(e){state.cases.push(e);await saveStore();}
 export function getCases(g,u){return state.cases.filter(x=>x.guildId===g&&(!u||x.userId===u));}
 export function getGuildSettings(g){
- const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},leveling:{minXp:15,maxXp:25,cooldownSeconds:60,rewards:[]},raidProtection:{enabled:true,threshold:8,windowSeconds:20,minimumAccountAgeHours:24},logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,autoroleRoleId:null,birthdayChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,memberRoleId:null,staffRoleId:null,tempVoiceJoinChannelId:null,tempVoiceCategoryId:null,tempVoicePrefix:'➕・',tempVoiceChannelIds:[],pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
+ const defaults={automod:{enabled:false,blockInvites:false,maxMentions:5,maxMessages:6,windowSeconds:8,blockedWords:[]},leveling:{minXp:15,maxXp:25,cooldownSeconds:60,rewards:[]},raidProtection:{enabled:true,threshold:8,windowSeconds:20,minimumAccountAgeHours:24},selfRoles:[],logChannelId:null,welcomeChannelId:null,suggestionsChannelId:null,autoroleRoleId:null,birthdayChannelId:null,verificationChannelId:null,verificationRoleId:null,verifiedRoleId:null,unverifiedRoleId:null,rulesChannelId:null,verifyChannelId:null,memberRoleId:null,staffRoleId:null,tempVoiceJoinChannelId:null,tempVoiceCategoryId:null,tempVoicePrefix:'➕・',tempVoiceChannelIds:[],pendingPermissionPlan:null,permissionPlanCreatedAt:null,lastPermissionSnapshot:null,permissionAppliedAt:null,welcomeMessage:'Welcome {user} to **{server}**!'};
  const existing=state.settings[g]??{};
  state.settings[g]={...defaults,...existing,automod:{...defaults.automod,...(existing.automod??{})},leveling:{...defaults.leveling,...(existing.leveling??{})},raidProtection:{...defaults.raidProtection,...(existing.raidProtection??{})}};
  if(!Array.isArray(state.settings[g].leveling.rewards))state.settings[g].leveling.rewards=[];
  if(!Array.isArray(state.settings[g].tempVoiceChannelIds))state.settings[g].tempVoiceChannelIds=[];
+ if(!Array.isArray(state.settings[g].selfRoles))state.settings[g].selfRoles=[];
  if(!Array.isArray(state.settings[g].automod.blockedWords))state.settings[g].automod.blockedWords=[];
  return state.settings[g];
 }

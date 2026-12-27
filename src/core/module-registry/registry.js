@@ -1,5 +1,5 @@
 const definitions = [
-  { id: 'core', name: 'Core', description: 'Essential VANTA commands and bot information.', commands: ['help', 'vanta', 'modules', 'bot', 'ping', 'botinfo'], defaultEnabled: true, alwaysEnabled: true },
+  { id: 'core', name: 'Core', description: 'Essential VANTA commands and bot information.', commands: ['help', 'vanta', 'modules', 'bot', 'ping', 'botinfo', 'permissions'], defaultEnabled: true, alwaysEnabled: true },
   { id: 'server-management', name: 'Server management', description: 'Server configuration, channels, roles, onboarding and utilities.', commands: ['configure', 'snapshot', 'channels', 'server', 'selfroles', 'tempvoice', 'lock', 'unlock', 'slowmode', 'serverinfo', 'serverhealth', 'autorole', 'setlogs', 'setwelcome', 'setsuggestions', 'setbirthdays'], defaultEnabled: true },
   { id: 'moderation', name: 'Moderation', description: 'Warnings, cases, timeouts, kicks, bans and message cleanup.', commands: ['moderation', 'appeal', 'ban', 'kick', 'warn', 'timeout', 'untimeout', 'clearwarnings', 'warnings', 'modlogs', 'purge'], defaultEnabled: true },
   { id: 'security', name: 'Security', description: 'Automod, blocked-word filters and raid protection.', commands: ['security', 'raidprotection', 'automod', 'filterword'], defaultEnabled: true },

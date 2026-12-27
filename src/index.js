@@ -273,9 +273,9 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
       if (!timestamps.length || now - timestamps[timestamps.length - 1] > 120000) antiNukeEvents.delete(storedKey);
     }
   }
-  if (recent.length < settings.threshold || now - (antiNukeAlertCooldown.get(guild.id) || 0) < 300000) return;
+  if (recent.length < settings.threshold || now - (antiNukeAlertCooldown.get(key) || 0) < 300000) return;
 
-  antiNukeAlertCooldown.set(guild.id, now);
+  antiNukeAlertCooldown.set(key, now);
   antiNukeEvents.set(key, []);
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
   await sendLog(guild, {

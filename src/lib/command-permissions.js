@@ -74,6 +74,15 @@ function matchRule(rules, target, subjectId) {
   return null;
 }
 
+function channelDecision(rules, target, channelId) {
+  const exact = rules[target];
+  const rule = exact && (exact.allow.length || exact.deny.length) ? exact : rules.all;
+  if (!rule) return null;
+  if (rule.deny.includes(channelId)) return false;
+  if (rule.allow.length) return rule.allow.includes(channelId);
+  return null;
+}
+
 function isTargetInSet(target, set) {
   return set.has(target) || set.has(target.split('.')[0]);
 }
@@ -105,13 +114,8 @@ export function checkCommandPermission(interaction, rawConfig) {
 
   if (!staff) {
     const channelId = interaction.channelId;
-    const decision = matchRule(config.channels, target, channelId);
+    const decision = channelDecision(config.channels, target, channelId);
     if (decision === false) return { allowed: false, reason: 'This command is not available in this channel.' };
-    if (decision === null) {
-      const broad = config.channels.all;
-      if (broad?.deny.includes(channelId)) return { allowed: false, reason: 'Commands are disabled in this channel.' };
-      if (broad?.allow.length && !broad.allow.includes(channelId)) return { allowed: false, reason: 'Commands are only enabled in selected channels.' };
-    }
   }
   return { allowed: true };
 }

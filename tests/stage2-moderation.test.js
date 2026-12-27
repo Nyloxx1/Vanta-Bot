@@ -8,8 +8,11 @@ import { spawnSync } from 'node:child_process';
 test('moderator notes, modmail threads and case references persist safely per guild', () => {
   const directory = mkdtempSync(join(tmpdir(), 'vanta-stage2-'));
   const script = `
-    import { loadStore, addModeratorNote, getModeratorNotes, createModmailThread, getOpenModmailThread, getModmailThreadByChannel, closeModmailThread, addCase, getCases } from './src/lib/store.js';
+    import { loadStore, addModeratorNote, getModeratorNotes, createModmailThread, getOpenModmailThread, getModmailThreadByChannel, closeModmailThread, addCase, getCases, getGuildSettings, updateGuildSettings } from './src/lib/store.js';
     await loadStore();
+    const defaults = getGuildSettings('guild-a');
+    await updateGuildSettings('guild-a', { antiNuke: { enabled: false, alertOnly: false }, massMentionProtection: { enabled: true, maxMentions: 5 } });
+    const configured = getGuildSettings('guild-a');
     const note = await addModeratorNote({ guildId: 'guild-a', userId: 'member-1', moderatorId: 'staff-1', note: 'Follow up after the member appeal.' });
     const notes = getModeratorNotes('guild-a', 'member-1');
     const isolatedNotes = getModeratorNotes('guild-b', 'member-1');
@@ -19,7 +22,7 @@ test('moderator notes, modmail threads and case references persist safely per gu
     const closed = getModmailThreadByChannel('guild-a', 'channel-1');
     const reopened = await createModmailThread({ guildId: 'guild-a', userId: 'member-1', channelId: 'channel-3' });
     const savedCase = await addCase({ guildId: 'guild-a', userId: 'member-1', moderatorId: 'staff-1', type: 'WARN', reason: 'Test', createdAt: new Date().toISOString() });
-    const output = { note, notes, isolatedNotes, opened, duplicate, closed, reopened, savedCase, cases: getCases('guild-a') };
+    const output = { defaults, configured, note, notes, isolatedNotes, opened, duplicate, closed, reopened, savedCase, cases: getCases('guild-a') };
     process.stdout.write(JSON.stringify(output));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -34,6 +37,12 @@ test('moderator notes, modmail threads and case references persist safely per gu
   try {
     assert.equal(result.status, 0, result.stderr);
     const output = JSON.parse(result.stdout);
+    assert.equal(output.defaults.antiNuke.enabled, true);
+    assert.equal(output.defaults.antiNuke.alertOnly, true);
+    assert.equal(output.defaults.massMentionProtection.enabled, false);
+    assert.equal(output.configured.antiNuke.enabled, false);
+    assert.equal(output.configured.antiNuke.alertOnly, true);
+    assert.equal(output.configured.massMentionProtection.maxMentions, 5);
     assert.equal(output.notes.length, 1);
     assert.equal(output.isolatedNotes.length, 0);
     assert.match(output.note.id, /^NOTE-[A-F0-9]{8}$/);

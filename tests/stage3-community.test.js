@@ -45,7 +45,8 @@ test('community applications and anonymous confessions persist with guild isolat
     assert.equal(out.moreInfoSnapshot.decision, 'more-info');
     assert.equal(out.resubmitted.updated, true);
     assert.equal(out.resubmittedSnapshot.decision, null);
-    assert.equal(out.stillPending.length, 1);\n    assert.equal(out.stalePanel.error, 'stale');
+    assert.equal(out.stillPending.length, 1);
+    assert.equal(out.stalePanel.error, 'stale');
     assert.equal(out.approved.application.status, 'approved');
     assert.equal(out.duplicateDecision.error, 'already-reviewed');
     assert.match(out.confession.confession.id, /^CONF-[A-F0-9]{8}$/);

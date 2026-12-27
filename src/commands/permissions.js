@@ -3,6 +3,7 @@ import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
 import { createDefaultPermissionConfig, PERMISSION_TARGETS, updatePermissionRule } from '../lib/command-permissions.js';
 
 const actionChoices = [{ name: 'Allow', value: 'allow' }, { name: 'Deny', value: 'deny' }];
+const publicChannelChoices = [{ name: 'Add to allowed public-response channels', value: 'add' }, { name: 'Remove from allowed public-response channels', value: 'remove' }];
 
 export const data = new SlashCommandBuilder()
   .setName('permissions')
@@ -13,6 +14,10 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('preferred').setDescription('Set the suggested channel for VANTA commands.')
     .addChannelOption(o => o.setName('channel').setDescription('Preferred command channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
   .addSubcommand(s => s.setName('clearpreferred').setDescription('Remove the preferred VANTA command channel.'))
+  .addSubcommand(s => s.setName('publicchannel').setDescription('Choose where VANTA may send public command responses.')
+    .addStringOption(o => o.setName('action').setDescription('Add or remove a channel').setRequired(true).addChoices(...publicChannelChoices))
+    .addChannelOption(o => o.setName('channel').setDescription('Channel to configure').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
+  .addSubcommand(s => s.setName('clearpublicchannels').setDescription('Allow public command responses in every channel again.'))
   .addSubcommand(s => s.setName('role').setDescription('Allow or deny a role for a command or group.')
     .addStringOption(o => o.setName('action').setDescription('Allow or deny').setRequired(true).addChoices(...actionChoices))
     .addStringOption(o => o.setName('target').setDescription('Command or command group').setRequired(true).setAutocomplete(true))
@@ -57,6 +62,25 @@ export async function execute(i) {
     const next = { ...current, preferredChannelId: null };
     await updateGuildSettings(i.guildId, { commandPermissions: next });
     return i.reply({ content: '✅ Preferred command channel cleared. Channel access rules were not changed.', ephemeral: true });
+  }
+  if (sub === 'publicchannel') {
+    const action = i.options.getString('action');
+    const channel = i.options.getChannel('channel');
+    const existing = Array.isArray(current.publicResponseChannelIds) ? [...current.publicResponseChannelIds] : [];
+    const nextIds = action === 'add'
+      ? [...new Set([...existing, channel.id])]
+      : existing.filter(id => id !== channel.id);
+    await updateGuildSettings(i.guildId, { commandPermissions: { ...current, publicResponseChannelIds: nextIds } });
+    return i.reply({
+      content: action === 'add'
+        ? '✅ Public VANTA command responses are now allowed in ' + channel.toString() + '. Responses in other channels will be private.'
+        : '✅ Removed ' + channel.toString() + ' from the allowed public-response channels. Ephemeral responses remain available everywhere.',
+      ephemeral: true,
+    });
+  }
+  if (sub === 'clearpublicchannels') {
+    await updateGuildSettings(i.guildId, { commandPermissions: { ...current, publicResponseChannelIds: null } });
+    return i.reply({ content: '✅ Public VANTA command responses are allowed in every channel again.', ephemeral: true });
   }
   if (sub === 'reset') {
     await updateGuildSettings(i.guildId, { commandPermissions: createDefaultPermissionConfig() });

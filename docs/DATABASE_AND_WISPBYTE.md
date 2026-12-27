@@ -4,8 +4,8 @@ VANTA now uses a local SQLite database. No Cloudflare account or separately crea
 
 ## Runtime requirements
 
-- Node.js 20 or newer.
-- Install dependencies with `npm install`.
+- Node.js 22 or newer (including Node.js 26).
+- `better-sqlite3` 13.x is required for current Node.js 26 runtimes. Install dependencies with `npm install` on the target operating system; do not copy `node_modules` between Windows and Linux.
 - Keep the SQLite database on persistent storage.
 - Keep the bot to one running process while using this SQLite adapter.
 

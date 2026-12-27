@@ -249,15 +249,11 @@ client.on(Events.MessageCreate, async (message) => {
 
 const destructiveAuditActions = new Set([
   AuditLogEvent.ChannelDelete,
-  AuditLogEvent.RoleCreate,
   AuditLogEvent.RoleDelete,
-  AuditLogEvent.RoleUpdate,
   AuditLogEvent.MemberBanAdd,
   AuditLogEvent.MemberKick,
   AuditLogEvent.MemberPrune,
   AuditLogEvent.WebhookCreate,
-  AuditLogEvent.WebhookUpdate,
-  AuditLogEvent.WebhookDelete,
   AuditLogEvent.IntegrationDelete,
   AuditLogEvent.BotAdd,
   AuditLogEvent.EmojiDelete,

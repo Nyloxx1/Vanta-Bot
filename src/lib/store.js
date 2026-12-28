@@ -323,6 +323,10 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+export function getStarboardEntriesForChannel(guildId, sourceChannelId) {
+  return state.starboardEntries.filter(entry => entry.guildId === guildId && entry.sourceChannelId === sourceChannelId).map(entry => ({ ...entry }));
+}
+
 export async function removeStarboardEntry(guildId, sourceMessageId) {
   const index = state.starboardEntries.findIndex(entry => entry.guildId === guildId && entry.sourceMessageId === sourceMessageId);
   if (index < 0) return null;

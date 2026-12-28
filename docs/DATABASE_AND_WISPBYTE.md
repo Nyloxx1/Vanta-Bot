@@ -59,3 +59,18 @@ Do not deploy the SQLite version to the live bot until persistence is confirmed.
 This release preserves the existing store API and moves its durable state into SQLite so current commands can continue to use the same functions. Guild settings are also mirrored into a dedicated `guild_settings` table. The remaining domain data is temporarily held in a versioned SQLite state record; later roadmap stages will move moderation, economy, progression and scheduled work into dedicated repositories and tables.
 
 PostgreSQL and Cloudflare D1 are not required for this setup.
+
+
+## Verify and restore
+
+Run `npm run db:verify` to check SQLite integrity, foreign-key constraints, required tables, migration records and the persisted VANTA state payload.
+
+To restore a backup, stop the bot first, then run:
+
+```bash
+npm run db:restore -- ./data/backups/vanta-YYYY-MM-DDTHH-MM-SS.sssZ.sqlite
+```
+
+The restore script validates the source backup before replacing the configured database. If a target database already exists, it creates and verifies a separate pre-restore safety backup in `DATABASE_BACKUP_DIR`. The restored database is verified again before the command reports success. Keep an independent copy of backups outside the host as well.
+
+After restoring, start VANTA and run `/vanta diagnose` and `/serverhealth`. Never run restore while the bot process is active or while another process has the database open.

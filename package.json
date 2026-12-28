@@ -14,7 +14,9 @@
     "check": "node scripts/check.js",
     "test": "node --test",
     "db:migrate": "node scripts/migrate-json-to-sqlite.js",
-    "db:backup": "node scripts/backup-database.js"
+    "db:backup": "node scripts/backup-database.js",
+    "db:verify": "node scripts/verify-database.js",
+    "db:restore": "node scripts/restore-database.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

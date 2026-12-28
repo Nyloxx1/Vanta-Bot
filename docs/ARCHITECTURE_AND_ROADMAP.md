@@ -698,3 +698,12 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Only administrator-approved knowledge and the explicit member question are sent; private tickets, message history, profiles and moderation records are never included.
 - Enforced 20 requests per guild/day, 5 per member/day, 5,000-character knowledge, 500-character question and 350 output-token bounds.
 - Added provider, quota and privacy documentation/tests. No API key or provider secret was added to GitHub.
+
+
+## Stage 23 — Reliability and production readiness (database recovery slice)
+
+- Added `npm run db:verify` to validate SQLite integrity, foreign keys, required tables, migrations and the persisted application state.
+- Added `npm run db:restore -- <backup>` with source validation, a verified pre-restore safety backup, temporary-file verification and post-restore validation.
+- Hardened the backup script so it refuses to create a new backup from a missing database and verifies the full VANTA database structure.
+- Expanded `/serverhealth` with SQLite quick-check and latest local backup age.
+- Added `docs/PRODUCTION_READINESS.md` and restore/verification instructions. This is a release gate only; no production deployment was performed.

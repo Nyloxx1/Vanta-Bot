@@ -631,3 +631,13 @@ Remaining Stage 15 work: complete schemas for every configurable module, add dur
 - Documented staff record privacy and operational guidance in `docs/STAFF_SAFETY.md`.
 
 Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail operational recovery/retention controls, and additional security alert triage. No deployment is authorised.
+
+
+## Stage 17 — Community engagement (first slice)
+
+- Added configurable member join-anniversary announcements through `/milestones setup`, `/milestones status` and `/milestones disable`.
+- Join dates and announced membership years are persisted in the SQLite-backed store, scoped by guild and member. Announcements are marked only after Discord confirms the post was sent, preventing duplicate announcements after restarts.
+- Member records are cleared when members leave; a new join resets anniversary claims. February 29 anniversaries are celebrated on February 28 in non-leap years.
+- Existing members are not backfilled automatically; tracking begins when the feature is enabled and members join/rejoin.
+- Added tests for guild isolation, duplicate prevention, rejoining and leap-day handling. See `docs/MEMBER_MILESTONES.md`.
+- Remaining Stage 17 work: social feed, richer starboard controls and community challenges. Invite attribution and application/confession review already exist in earlier slices.

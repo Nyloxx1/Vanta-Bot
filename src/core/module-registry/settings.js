@@ -46,15 +46,15 @@ export function parseSettingValue(definition, rawValue) {
     return { valid: false, error: 'Enter true or false.' };
   }
   if (definition.type === 'integer') {
-    if (!/^-?\\d+$/.test(rawValue.trim())) return { valid: false, error: 'Enter a whole number.' };
+    if (!/^-?\d+$/.test(rawValue.trim())) return { valid: false, error: 'Enter a whole number.' };
     const value = Number(rawValue);
     if (!Number.isSafeInteger(value) || value < definition.min || value > definition.max) return { valid: false, error: 'Value must be between ' + definition.min + ' and ' + definition.max + '.' };
     return { valid: true, value };
   }
   if (definition.type === 'channel' || definition.type === 'role') {
-    const pattern = definition.type === 'channel' ? /^<#(\\d+)>$/ : /^<@&(\\d+)>$/;
+    const pattern = definition.type === 'channel' ? /^<#(\d+)>$/ : /^<@&(\d+)>$/;
     const value = rawValue.trim().replace(pattern, '$1');
-    if (!/^\\d{17,20}$/.test(value)) return { valid: false, error: 'Enter a valid ' + definition.type + ' mention or ID.' };
+    if (!/^\d{17,20}$/.test(value)) return { valid: false, error: 'Enter a valid ' + definition.type + ' mention or ID.' };
     return { valid: true, value };
   }
   return { valid: false, error: 'This setting type is not supported.' };

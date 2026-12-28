@@ -36,7 +36,7 @@ export async function execute(interaction) {
     const result = await createTeam({ guildId: interaction.guildId, ownerId: interaction.user.id, name: interaction.options.getString('name'), tag: interaction.options.getString('tag'), maxMembers: interaction.options.getInteger('size') || 10, description: interaction.options.getString('description') || '' });
     if (result.error === 'already-in-team') return interaction.reply({ content: 'You are already in a team. Leave or disband it before creating another.', ephemeral: true });
     if (result.error === 'name-or-tag-taken') return interaction.reply({ content: 'That team name or tag is already being used in this server.', ephemeral: true });
-    return interaction.reply({ content: '✅ Team created! Your team ID is `' + result.team.id + '`. Share it so members can join with /teams join.', embeds: [teamEmbed(result.team, interaction.guild)], ephemeral: true });
+    return interaction.reply({ content: '✅ Team created! Your team ID is `' + result.team.id + '`. Share it so members can join with /teams join.', embeds: [teamEmbed(result.team, interaction.guild)], ephemeral: true, allowedMentions: { parse: [] } });
   }
   if (sub === 'list') {
     const teams = getTeams(interaction.guildId).slice(0, 10);

@@ -73,3 +73,97 @@ export function summarizeSnapshot(snapshot) {
     ...snapshot.counts,
   };
 }
+
+function serializeCurrentOverwrites(channel) {
+  return [...channel.permissionOverwrites.cache.values()].map(serializeOverwrite)
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function compareFields(saved, current, fields) {
+  return fields.filter(([key]) => saved[key] !== current[key]).map(([key, label]) => label);
+}
+
+export function buildSnapshotRestorePreview(guild, snapshot) {
+  summarizeSnapshot(snapshot);
+  if (!guild?.id || snapshot.guildId !== guild.id) {
+    throw new Error('This snapshot belongs to a different server and cannot be previewed here.');
+  }
+  const currentRoles = guild.roles?.cache;
+  const currentChannels = guild.channels?.cache;
+  if (!currentRoles || !currentChannels) throw new Error('Fetch the current server roles and channels before previewing a snapshot.');
+
+  const missingRoles = [];
+  const changedRoles = [];
+  for (const saved of snapshot.roles) {
+    const current = currentRoles.get(saved.id);
+    if (!current) {
+      missingRoles.push({ id: saved.id, name: saved.name });
+      continue;
+    }
+    const changes = compareFields(saved, {
+      name: current.name,
+      color: current.color,
+      hoist: current.hoist,
+      mentionable: current.mentionable,
+      permissions: current.permissions.bitfield.toString(),
+      position: current.position,
+    }, [
+      ['name', 'name'], ['color', 'colour'], ['hoist', 'display separately'],
+      ['mentionable', 'mentionable setting'], ['permissions', 'permissions'], ['position', 'role position'],
+    ]);
+    if (changes.length) changedRoles.push({ id: saved.id, name: saved.name, changes });
+  }
+
+  const missingChannels = [];
+  const changedChannels = [];
+  for (const saved of snapshot.channels) {
+    const current = currentChannels.get(saved.id);
+    if (!current) {
+      missingChannels.push({ id: saved.id, name: saved.name, type: saved.type });
+      continue;
+    }
+    const currentValues = {
+      name: current.name,
+      type: current.type,
+      parentId: current.parentId ?? null,
+      position: current.rawPosition ?? 0,
+      topic: 'topic' in current ? current.topic : null,
+      nsfw: 'nsfw' in current ? current.nsfw : false,
+      rateLimitPerUser: 'rateLimitPerUser' in current ? current.rateLimitPerUser : 0,
+      bitrate: 'bitrate' in current ? current.bitrate : null,
+      userLimit: 'userLimit' in current ? current.userLimit : null,
+    };
+    const changes = compareFields(saved, currentValues, [
+      ['name', 'name'], ['type', 'channel type'], ['parentId', 'category'],
+      ['position', 'position'], ['topic', 'topic'], ['nsfw', 'NSFW setting'],
+      ['rateLimitPerUser', 'slowmode'], ['bitrate', 'bitrate'], ['userLimit', 'user limit'],
+    ]);
+    const savedOverwrites = [...(saved.permissionOverwrites ?? [])].sort((a, b) => a.id.localeCompare(b.id));
+    if (JSON.stringify(savedOverwrites) !== JSON.stringify(serializeCurrentOverwrites(current))) changes.push('permission overwrites');
+    if (changes.length) changedChannels.push({ id: saved.id, name: saved.name, changes });
+  }
+
+  const savedRoleIds = new Set(snapshot.roles.map(role => role.id));
+  const savedChannelIds = new Set(snapshot.channels.map(channel => channel.id));
+  const extraRoles = [...currentRoles.values()].filter(role => role.id !== guild.id && !role.managed && !savedRoleIds.has(role.id)).map(role => ({ id: role.id, name: role.name }));
+  const extraChannels = [...currentChannels.values()].filter(channel => SNAPSHOT_CHANNEL_TYPES.has(channel.type) && !savedChannelIds.has(channel.id)).map(channel => ({ id: channel.id, name: channel.name, type: channel.type }));
+
+  return {
+    snapshotName: snapshot.name,
+    missingRoles,
+    changedRoles,
+    missingChannels,
+    changedChannels,
+    extraRoles,
+    extraChannels,
+    summary: {
+      missingRoles: missingRoles.length,
+      changedRoles: changedRoles.length,
+      missingChannels: missingChannels.length,
+      changedChannels: changedChannels.length,
+      preservedExtraRoles: extraRoles.length,
+      preservedExtraChannels: extraChannels.length,
+    },
+    destructiveChanges: 0,
+  };
+}

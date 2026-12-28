@@ -17,7 +17,9 @@ test('threat monitor classifies sensitive audit-log events', () => {
 });
 
 test('threat monitor respects per-category switches and alert-only mode', () => {
-  assert.equal(isThreatMonitorEnabledFor(defaults, AuditLogEvent.RoleUpdate), true);\n  assert.equal(isThreatMonitorEnabledFor({ ...defaults, bypassRoleIds: ['trusted-role'] }, AuditLogEvent.RoleUpdate, ['trusted-role']), false);\n  assert.equal(isThreatMonitorEnabledFor({ ...defaults, bypassRoleIds: ['trusted-role'] }, AuditLogEvent.RoleUpdate, ['member-role']), true);
+  assert.equal(isThreatMonitorEnabledFor(defaults, AuditLogEvent.RoleUpdate), true);
+  assert.equal(isThreatMonitorEnabledFor({ ...defaults, bypassRoleIds: ['trusted-role'] }, AuditLogEvent.RoleUpdate, ['trusted-role']), false);
+  assert.equal(isThreatMonitorEnabledFor({ ...defaults, bypassRoleIds: ['trusted-role'] }, AuditLogEvent.RoleUpdate, ['member-role']), true);
   assert.equal(isThreatMonitorEnabledFor({ ...defaults, roleChanges: false }, AuditLogEvent.RoleUpdate), false);
   assert.equal(isThreatMonitorEnabledFor({ ...defaults, enabled: false }, AuditLogEvent.RoleUpdate), false);
   assert.equal(isThreatMonitorEnabledFor({ ...defaults, alertOnly: false }, AuditLogEvent.RoleUpdate), false);

@@ -24,6 +24,15 @@ test('setting parser accepts channel and role mentions or numeric IDs', () => {
   assert.equal(parseSettingValue(role, 'not-a-role').valid, false);
 });
 
+test('security and community modules expose the additional guided setup settings', () => {
+  assert.equal(getSettingDefinition('security', 'threatMonitor.enabled').defaultValue, true);
+  assert.equal(getSettingDefinition('security', 'threatMonitor.webhookChanges').defaultValue, true);
+  assert.equal(getSettingDefinition('server-management', 'verificationChannelId').type, 'channel');
+  assert.equal(getSettingDefinition('community', 'applicationReviewChannelId').type, 'channel');
+  assert.equal(getSettingDefinition('community', 'communityStaffRoleId').type, 'role');
+  assert.equal(getSettingDefinition('community', 'confessionChannelId').type, 'channel');
+});
+
 test('readSettingValue resolves nested setting paths', () => {
   assert.equal(readSettingValue({ leveling: { minXp: 18 } }, getSettingDefinition('progression', 'leveling.minXp')), 18);
 });

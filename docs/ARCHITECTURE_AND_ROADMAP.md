@@ -608,3 +608,15 @@ Remaining control-plane work: secret-free configuration export/import with previ
 - Imports apply in one store save and append per-setting audit entries; cross-field XP bounds are checked before writing.
 - Discord channel/role IDs and all member, economy, moderation, automation-run and server-content data are excluded from the portable configuration format.
 - Added deterministic tests for backup contents, schema/version validation, unsafe values and cross-setting constraints.
+
+
+## Stage 15 — Complete the Discord-native control centre (first slice)
+
+- Replaced the read-only `/vanta setup` checklist with an interactive, progress-tracked wizard.
+- Added Discord-native channel and role pickers for welcome/log destinations, verification, autorole, suggestions, birthdays, application review, community staff, approved-member roles and confession review/publication.
+- Every selected value is validated through the shared settings service; text destinations require VANTA View Channel and Send Messages, and role selections must be assignable below VANTA's highest role.
+- Added missing shared-schema entries for threat-monitor alert categories and the verification/application/confession settings already consumed by the bot.
+- Expanded `/vanta diagnose` with SQLite quick-check integrity, setup completion and settings-schema coverage alongside gateway, module and basic permission checks.
+- Added unit tests for setup checklist behaviour and the expanded settings schema. See `docs/CONTROL_PLANE.md`.
+
+Remaining Stage 15 work: complete schemas for every configurable module, add durable scheduler health/next-run diagnostics, and expand the wizard with safe previews for optional module setup. No Wispbyte deployment is authorised.

@@ -222,7 +222,7 @@ client.on(Events.MessageCreate, async (message) => {
       return;
     }
   }
-  if (message.content.trim().length > 0) await recordQuestProgress(message.guild.id, message.author.id, 'message');
+  if (isGuildModuleEnabled(message.guild.id, 'economy') && message.content.trim().length > 0) await recordQuestProgress(message.guild.id, message.author.id, 'message');
   if (!isGuildModuleEnabled(message.guild.id, 'progression')) return;
   const xpKey = message.guild.id + ':' + message.author.id;
   const leveling = guildSettings.leveling || { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] };

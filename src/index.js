@@ -6,7 +6,7 @@ import { hasBypassRole } from './lib/moderation-insights.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin, recordMemberMilestoneJoin, getDueMemberAnniversaries, markMemberAnniversaryAnnounced, removeMemberMilestoneMember } from './lib/store.js';
 import { matchesAutomationTrigger } from './lib/automation-system.js';
 import { normalizeInviteSnapshot, detectUsedInvite } from './lib/invite-tracking.js';
 import { recordGuildActivity, purgeExpiredGuildAnalytics } from './lib/store.js';
@@ -399,6 +399,10 @@ client.on(Events.GuildMemberAdd, async (member) => {
     }
   }
   if (isModuleEnabled(member.guild.id, 'analytics')) recordGuildActivity(member.guild.id, 'join');
+  const milestoneSettings = getGuildSettings(member.guild.id);
+  if (isModuleEnabled(member.guild.id, 'community') && milestoneSettings.memberMilestonesChannelId) {
+    await recordMemberMilestoneJoin(member.guild.id, member.id, member.joinedAt || new Date());
+  }
   const settings = getGuildSettings(member.guild.id);
   const raid = settings.raidProtection || { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 };
   const now = Date.now();
@@ -556,6 +560,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   }
 });
 client.on(Events.GuildMemberRemove, async (member) => {
+  await removeMemberMilestoneMember(member.guild.id, member.id).catch(error => logger.warn('Could not clear member milestone record', { guildId: member.guild.id, userId: member.id, error: error.message }));
   await sendLog(member.guild, { content: `📤 **Member left**: ${member.user?.tag || member.id} (${member.id})` });
 });
 client.on(Events.MessageDelete, async (message) => {
@@ -634,6 +639,16 @@ setInterval(async () => {
     await removeReminder(reminder.id);
   }
   const nowDate = new Date();
+  for (const anniversary of getDueMemberAnniversaries(nowDate)) {
+    if (!isModuleEnabled(anniversary.guildId, 'community')) continue;
+    const settings = getGuildSettings(anniversary.guildId);
+    if (!settings.memberMilestonesChannelId) continue;
+    const channel = await client.channels.fetch(settings.memberMilestonesChannelId).catch(() => null);
+    if (!channel?.isTextBased()) continue;
+    const suffix = anniversary.years === 1 ? 'year' : 'years';
+    const sent = await channel.send({ content: '🎉 Happy server anniversary, <@' + anniversary.userId + '>! You have been part of this community for **' + anniversary.years + ' ' + suffix + '**!', allowedMentions: { users: [anniversary.userId] } }).catch(() => null);
+    if (sent) await markMemberAnniversaryAnnounced(anniversary.guildId, anniversary.userId, anniversary.years);
+  }
   const birthdayDate = nowDate.toISOString().slice(5, 10);
   const birthdayDateKey = nowDate.toISOString().slice(0, 10);
   for (const birthday of getBirthdaysToday(birthdayDate)) {

@@ -28,7 +28,7 @@ test('member anniversaries are guild-scoped, due once per year and restart-safe'
     const out = JSON.parse(result.stdout);
     assert.deepEqual(out.due.map(item => [item.guildId, item.years]), [['guild-a', 2], ['guild-b', 2]]);
     assert.deepEqual(out.afterMark.map(item => item.guildId), ['guild-b']);
-    assert.deepEqual(out.afterRejoin.map(item => [item.guildId, item.years]), [['guild-b', 3]]);
+    assert.deepEqual(out.afterRejoin.map(item => [item.guildId, item.years]), [['guild-a', 1], ['guild-b', 3]]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

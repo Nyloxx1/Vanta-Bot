@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
-import { getAchievementStats, getSeasonXp, getXp, getMemberProfile } from '../lib/store.js';
+import { getAchievementStats, getBestSeasonXp, getXp, getMemberProfile } from '../lib/store.js';
 import { getAchievementProgress } from '../lib/profile-achievements.js';
 
 export const data = new SlashCommandBuilder()
@@ -16,7 +16,7 @@ export async function execute(interaction) {
   }
   const xp = getXp(interaction.guildId, target.id);
   const stats = getAchievementStats(interaction.guildId, target.id);
-  const seasonXp = getSeasonXp(interaction.guildId, target.id);
+  const seasonXp = getBestSeasonXp(interaction.guildId, target.id);
   const achievements = getAchievementProgress(xp.level, stats, seasonXp);
   const groups = ['Progression', 'Community', 'Gaming', 'Challenges', 'Seasonal'];
   const fields = groups.map(category => {

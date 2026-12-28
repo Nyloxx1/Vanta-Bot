@@ -182,7 +182,7 @@ export async function enqueueTrack(interaction, track) {
   session.textChannel = interaction.channel;
   if (session.queue.length >= 50) throw new Error('The music queue is full (50 upcoming tracks).');
   session.queue.push(track);
-  const position = session.queue.length + (session.current ? 1 : 0);
+  const position = session.queue.length + (session.current || session.starting ? 1 : 0);
   if (!session.current) await playNext(interaction.guildId, session);
   return { position, session };
 }

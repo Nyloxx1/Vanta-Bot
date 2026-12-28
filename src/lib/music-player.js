@@ -3,14 +3,14 @@ import { Readable } from 'node:stream';
 import { AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionStatus, createAudioPlayer, createAudioResource, entersState, joinVoiceChannel } from '@discordjs/voice';
 import ffmpegStatic from 'ffmpeg-static';
 
-const API_BASE = 'https://api.audius.co/v1';
+const API_BASE = 'https://api.audius.co/v1/';
 const sessions = new Map();
 const ffmpegBinary = process.env.FFMPEG_PATH || ffmpegStatic;
 
 function apiHeaders() { return process.env.AUDIOUS_API_KEY ? { 'x-api-key': process.env.AUDIOUS_API_KEY } : {}; }
 
 async function requestAudius(path) {
-  const response = await fetch(new URL(path, API_BASE), { headers: apiHeaders(), signal: AbortSignal.timeout(12_000), redirect: 'follow' });
+  const response = await fetch(new URL(path.replace(/^\\/+/, ''), API_BASE), { headers: apiHeaders(), signal: AbortSignal.timeout(12_000), redirect: 'follow' });
   if (!response.ok) {
     if (response.status === 404) throw new Error('That Audius track or link could not be found.');
     if (response.status === 429) throw new Error('Audius is rate-limiting requests. Please try again shortly.');
@@ -90,9 +90,11 @@ function getOrCreateSession(guildId) {
 }
 
 async function ensureVoiceSession(interaction) {
-  const voiceChannel = interaction.member?.voice?.channel;
+  const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+  const voiceChannel = member?.voice?.channel;
   if (!voiceChannel) throw new Error('Join a voice channel before using music commands.');
-  const permissions = voiceChannel.permissionsFor(interaction.guild.members.me);
+  const botMember = interaction.guild.members.me ?? await interaction.guild.members.fetchMe().catch(() => null);
+  const permissions = botMember ? voiceChannel.permissionsFor(botMember) : null;
   if (!permissions?.has(['Connect', 'Speak'])) throw new Error('I need Connect and Speak permissions in your voice channel.');
   const session = getOrCreateSession(interaction.guildId);
   const connection = joinVoiceChannel({ channelId: voiceChannel.id, guildId: interaction.guildId, adapterCreator: interaction.guild.voiceAdapterCreator, selfDeaf: true });
@@ -114,19 +116,20 @@ async function playNext(guildId, session) {
   const track = session.queue.shift();
   session.starting = true;
   try {
-    const response = await fetch(new URL('/tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: AbortSignal.timeout(20_000) });
     if (!response.ok || !response.body) throw new Error('Audius could not provide a stream for this track (HTTP ' + response.status + ').');
-    const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '128k', '-f', 'ogg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-f', 's16le', '-ar', '48000', '-ac', '2', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
     session.ffmpeg = ffmpeg;
     let ffmpegError = '';
     ffmpeg.stderr.setEncoding('utf8');
     ffmpeg.stderr.on('data', chunk => { ffmpegError = (ffmpegError + chunk).slice(-1500); });
     ffmpeg.once('error', error => {
       session.textChannel?.send({ content: '⚠️ FFmpeg could not start: ' + error.message }).catch(() => {});
+      session.current = null;
       if (session.player.state.status !== AudioPlayerStatus.Idle) session.player.stop(true);
     });
     Readable.fromWeb(response.body).on('error', () => ffmpeg.kill('SIGKILL')).pipe(ffmpeg.stdin);
-    const resource = createAudioResource(ffmpeg.stdout, { inputType: StreamType.OggOpus, inlineVolume: true });
+    const resource = createAudioResource(ffmpeg.stdout, { inputType: StreamType.Raw, inlineVolume: true });
     resource.volume?.setVolume(session.volume / 100);
     session.current = track;
     session.player.play(resource);
@@ -134,6 +137,7 @@ async function playNext(guildId, session) {
     ffmpeg.once('close', code => {
       if (code && session.current?.id === track.id && session.player.state.status !== AudioPlayerStatus.Idle) {
         session.textChannel?.send({ content: '⚠️ This track could not be decoded. ' + (ffmpegError ? 'FFmpeg: ' + ffmpegError.slice(0, 500) : '') }).catch(() => {});
+        session.current = null;
         session.player.stop(true);
       }
     });

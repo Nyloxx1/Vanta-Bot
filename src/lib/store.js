@@ -16,9 +16,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -528,6 +528,75 @@ export async function completeCommunityEvents(now = Date.now()) {
   }
   if (completed.length) await saveStore();
   return completed;
+}
+
+export function getInviteTrackingSettings(guildId) {
+  const existing = state.inviteTracking[guildId] ?? {};
+  return {
+    enabled: existing.enabled === true,
+    logChannelId: existing.logChannelId ?? null,
+    members: { ...(existing.members ?? {}) },
+    inviters: { ...(existing.inviters ?? {}) },
+    unknownJoins: Number(existing.unknownJoins) || 0,
+    updatedAt: existing.updatedAt ?? null,
+  };
+}
+
+export async function updateInviteTrackingSettings(guildId, patch) {
+  if (typeof guildId !== 'string' || !guildId || !patch || typeof patch !== 'object') {
+    throw new Error('Invalid invite tracking settings.');
+  }
+  const current = getInviteTrackingSettings(guildId);
+  const next = {
+    ...current,
+    ...patch,
+    members: current.members,
+    inviters: current.inviters,
+    unknownJoins: current.unknownJoins,
+    updatedAt: new Date().toISOString(),
+  };
+  if (patch.logChannelId !== undefined && patch.logChannelId !== null && !/^\d{17,20}$/.test(patch.logChannelId)) {
+    throw new Error('Invalid invite log channel ID.');
+  }
+  if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') throw new Error('Invite tracking enabled must be a boolean.');
+  state.inviteTracking[guildId] = next;
+  await saveStore();
+  return getInviteTrackingSettings(guildId);
+}
+
+export async function recordInviteJoin({ guildId, memberId, inviterId = null, code = null, ambiguous = false }) {
+  if (!guildId || !memberId) throw new Error('Invite attribution needs a guild and member.');
+  const current = getInviteTrackingSettings(guildId);
+  if (current.members[memberId]) return { duplicate: true, attribution: current.members[memberId] };
+  const attributedInviterId = !ambiguous && inviterId ? inviterId : null;
+  const record = { memberId, inviterId: attributedInviterId, code: code ?? null, ambiguous: Boolean(ambiguous), joinedAt: new Date().toISOString() };
+  current.members[memberId] = record;
+  if (attributedInviterId) {
+    const stats = current.inviters[attributedInviterId] ?? { joins: 0, codes: {} };
+    stats.joins += 1;
+    if (code) stats.codes[code] = (stats.codes[code] ?? 0) + 1;
+    current.inviters[attributedInviterId] = stats;
+  } else {
+    current.unknownJoins += 1;
+  }
+  state.inviteTracking[guildId] = { ...current, updatedAt: new Date().toISOString() };
+  await saveStore();
+  return { duplicate: false, attribution: record };
+}
+
+export function getInviteLeaderboard(guildId, limit = 10) {
+  const settings = getInviteTrackingSettings(guildId);
+  const safeLimit = Math.max(1, Math.min(25, Number.isInteger(limit) ? limit : 10));
+  return Object.entries(settings.inviters)
+    .map(([inviterId, stats]) => ({ inviterId, joins: Number(stats.joins) || 0 }))
+    .sort((a, b) => b.joins - a.joins || a.inviterId.localeCompare(b.inviterId))
+    .slice(0, safeLimit);
+}
+
+export function getInviteUserStats(guildId, userId) {
+  const settings = getInviteTrackingSettings(guildId);
+  const stats = settings.inviters[userId];
+  return { joins: Number(stats?.joins) || 0, codes: { ...(stats?.codes ?? {}) } };
 }
 
 export function getGuildSettings(guildId) {

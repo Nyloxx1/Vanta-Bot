@@ -45,6 +45,8 @@ export async function execute(interaction) {
   }
   if (sub === 'view') {
     const target = interaction.options.getUser('member') || interaction.user;
+    const member = await interaction.guild.members.fetch(target.id).catch(() => null);
+    if (!member) return interaction.reply({ content: 'That user is not a member of this server.', ephemeral: true });
     const visibility = getReputationPrivacy(interaction.guildId, target.id);
     if (visibility === 'private' && target.id !== interaction.user.id) return interaction.reply({ content: '🔒 That member has made their reputation private.', ephemeral: true });
     const total = getReputation(interaction.guildId, target.id);
@@ -61,7 +63,7 @@ export async function execute(interaction) {
   for (let index = 0; index < entries.length; index++) {
     const entry = entries[index];
     const member = await interaction.guild.members.fetch(entry.userId).catch(() => null);
-    if (member) lines.push('**' + (index + 1) + '.** ' + safeText(member.displayName) + ' — ⭐ **' + entry.reputation + '**');
+    if (member) lines.push('**' + (lines.length + 1) + '.** ' + safeText(member.displayName) + ' — ⭐ **' + entry.reputation + '**');
   }
   if (!lines.length) return interaction.reply({ content: 'No leaderboard members could be found in this server.', ephemeral: true });
   const embed = new EmbedBuilder().setColor(0x8b5cf6).setTitle('🏆 Reputation leaderboard')

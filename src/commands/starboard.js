@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, ChannelType, PermissionFlagsBits } from 'discord.js';
-import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
+import { getGuildSettings, updateGuildSettings, getStarboardEntriesForChannel, removeStarboardEntry } from '../lib/store.js';
 
 export const data = new SlashCommandBuilder()
   .setName('starboard')
@@ -34,7 +34,16 @@ export async function execute(interaction) {
     const excluded = new Set(settings.starboardExcludedChannelIds || []);
     if (action === 'exclude') excluded.add(channel.id); else excluded.delete(channel.id);
     await updateGuildSettings(interaction.guildId, { starboardExcludedChannelIds: [...excluded] });
-    return interaction.reply({ content: action === 'exclude' ? channel + ' will no longer be featured on the starboard.' : channel + ' can appear on the starboard again.', ephemeral: true });
+    if (action === 'exclude') {
+      const entries = getStarboardEntriesForChannel(interaction.guildId, channel.id);
+      for (const entry of entries) {
+        const destination = await interaction.guild.channels.fetch(entry.starboardChannelId).catch(() => null);
+        const posted = destination?.isTextBased() ? await destination.messages.fetch(entry.starboardMessageId).catch(() => null) : null;
+        if (posted) await posted.delete().catch(() => null);
+        await removeStarboardEntry(interaction.guildId, entry.sourceMessageId);
+      }
+    }
+    return interaction.reply({ content: action === 'exclude' ? channel + ' is excluded. Existing starboard entries from that channel have been removed.' : channel + ' can appear on the starboard again.', ephemeral: true });
   }
   if (action === 'disable') {
     await updateGuildSettings(interaction.guildId, { starboardChannelId: null });

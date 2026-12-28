@@ -33,7 +33,7 @@ The key is optional and must not be committed to Git.
 
 ## Runtime requirements and limitations
 
-- Node.js 22 or newer.
+- Node.js 22.12.0 or newer. VANTA pins a DAVE-capable `@discordjs/voice` release for current Discord voice encryption.
 - The project installs `@discordjs/voice` and `ffmpeg-static`. The latter bundles an FFmpeg executable for supported platforms.
 - Set `FFMPEG_PATH` only if the host needs a specific FFmpeg binary path.
 - Queues and repeat mode are held in memory per guild, with a maximum of 50 upcoming tracks. A bot restart clears active playback sessions and queues.

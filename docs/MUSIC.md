@@ -19,7 +19,7 @@ Members must be in a voice channel. VANTA needs **Connect** and **Speak** in tha
 
 ## Provider and content rules
 
-Audius is the initial playback catalogue. The bot uses the official Audius API and only plays tracks returned as streamable by the API. It does not attempt to bypass creator API-streaming restrictions. Track streams are piped through FFmpeg into Discord voice in real time; VANTA does not save or locally host audio files.
+Audius is the initial playback catalogue. The bot uses the official Audius API and only plays tracks returned as streamable by the API. It does not attempt to bypass creator API-streaming restrictions. Track streams are piped through FFmpeg into Discord voice in real time; VANTA does not save or locally host audio files. FFmpeg converts playback to 48 kHz stereo Opus using the music application mode, high encoder complexity, variable bitrate and a 160 kbps target to reduce avoidable transcoding loss.
 
 Spotify playlist importing is not included. Spotify links cannot be used as a source for rebroadcasting Spotify audio into Discord. VANTA Music is independent of Spotify. Use `/music terms` to view the [Audius Terms of Use](https://audius.co/documents/TermsOfUse.pdf), [Audius API Terms](https://redirect.audius.co/documents/ApiTerms.pdf) and [Audius Privacy Policy](https://audius.co/legal/privacy-policy).
 

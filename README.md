@@ -4,7 +4,7 @@ VANTA is a modular, all-in-one Discord community bot built with JavaScript, Disc
 
 ## Requirements
 
-- Node.js 22 or newer (Node.js 26 is supported).
+- Node.js 22.12.0 or newer (Node.js 26 is supported).
 - A Discord application and bot token from the Discord Developer Portal.
 - Persistent storage for the SQLite database when hosted.
 

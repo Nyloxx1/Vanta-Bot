@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import crypto from 'node:crypto';
+import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -7,9 +8,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -20,7 +21,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -374,6 +375,17 @@ export function getModuleSettingHistory(guildId, limit = 10) {
   return state.auditEvents.filter(entry => entry.guildId === guildId).slice(-limit).reverse();
 }
 
+function recordEconomyTransaction({ guildId, userId, type, amount, balance, counterpartyId = null, transactionId = crypto.randomUUID(), description = '' }) {
+  const entry = createLedgerEntry({ guildId, userId, type, amount, balance, counterpartyId, transactionId, description });
+  state.economyLedger.push(entry);
+  if (state.economyLedger.length > 10000) state.economyLedger.splice(0, state.economyLedger.length - 10000);
+  return entry;
+}
+
+export function getEconomyHistory(guildId, userId, limit = 10, offset = 0) {
+  return getLedgerHistory(state.economyLedger, guildId, userId, limit, offset);
+}
+
 function account(guildId, userId) {
   const key = guildId + ':' + userId;
   state.economy[key] ??= { coins: 100, inventory: {}, lastDaily: 0, lastWork: 0, pet: null };
@@ -386,8 +398,10 @@ export function getAccount(guildId, userId) {
 
 export async function changeCoins(guildId, userId, amount) {
   const current = account(guildId, userId);
-  if (!Number.isSafeInteger(amount) || current.coins + amount < 0) throw new Error('Insufficient funds or invalid amount.');
-  current.coins += amount;
+  const nextBalance = current.coins + amount;
+  if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(nextBalance) || nextBalance < 0) throw new Error('Insufficient funds or invalid amount.');
+  current.coins = nextBalance;
+  if (amount !== 0) recordEconomyTransaction({ guildId, userId, type: amount > 0 ? 'credit' : 'debit', amount: Math.abs(amount), balance: current.coins, description: 'Balance adjustment' });
   await saveStore();
   return current.coins;
 }
@@ -400,18 +414,22 @@ export async function claimTimedReward(guildId, userId, field, cooldownMs, amoun
   const now = Date.now();
   const remaining = cooldownMs - (now - (current[field] || 0));
   if (remaining > 0) return { claimed: false, remaining };
+  const nextBalance = current.coins + amount;
+  if (!Number.isSafeInteger(nextBalance)) throw new Error('Wallet balance limit reached.');
   current[field] = now;
-  current.coins += amount;
+  current.coins = nextBalance;
+  recordEconomyTransaction({ guildId, userId, type: field === 'lastDaily' ? 'daily' : 'work', amount, balance: current.coins, description: field === 'lastDaily' ? 'Daily reward' : 'Work reward' });
   await saveStore();
   return { claimed: true, amount, balance: current.coins };
 }
 
 export async function purchaseItem(guildId, userId, itemId, price) {
-  if (typeof itemId !== 'string' || !itemId || !Number.isSafeInteger(price) || price < 0) throw new Error('Invalid shop item.');
+  if (typeof itemId !== 'string' || !itemId || !Number.isSafeInteger(price) || price < 1) throw new Error('Invalid shop item.');
   const current = account(guildId, userId);
   if (current.coins < price) throw new Error('Insufficient funds.');
   current.coins -= price;
   current.inventory[itemId] = (current.inventory[itemId] ?? 0) + 1;
+  recordEconomyTransaction({ guildId, userId, type: 'purchase', amount: price, balance: current.coins, description: 'Purchased ' + itemId });
   await saveStore();
   return { balance: current.coins, count: current.inventory[itemId] };
 }
@@ -421,8 +439,13 @@ export async function transferCoins(guildId, fromUserId, toUserId, amount) {
   const sender = account(guildId, fromUserId);
   const recipient = account(guildId, toUserId);
   if (sender.coins < amount) throw new Error('Insufficient funds.');
+  const recipientBalance = recipient.coins + amount;
+  if (!Number.isSafeInteger(recipientBalance)) throw new Error('Recipient wallet balance limit reached.');
   sender.coins -= amount;
-  recipient.coins += amount;
+  recipient.coins = recipientBalance;
+  const transactionId = crypto.randomUUID();
+  recordEconomyTransaction({ guildId, userId: fromUserId, type: 'transfer_out', amount, balance: sender.coins, counterpartyId: toUserId, transactionId, description: 'V-Coins sent' });
+  recordEconomyTransaction({ guildId, userId: toUserId, type: 'transfer_in', amount, balance: recipient.coins, counterpartyId: fromUserId, transactionId, description: 'V-Coins received' });
   await saveStore();
 }
 

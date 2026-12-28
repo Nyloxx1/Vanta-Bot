@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
+import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } from './quest-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -8,9 +9,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -384,6 +385,68 @@ function recordEconomyTransaction({ guildId, userId, type, amount, balance, coun
 
 export function getEconomyHistory(guildId, userId, limit = 10, offset = 0) {
   return getLedgerHistory(state.economyLedger, guildId, userId, limit, offset);
+}
+
+export function getQuestBoard(guildId, userId, now = Date.now()) {
+  const board = {};
+  for (const period of ['daily', 'weekly']) {
+    const periodKey = getQuestPeriodKey(period, now);
+    board[period] = QUESTS[period].map(quest => {
+      const key = questProgressKey(guildId, userId, period, periodKey, quest.id);
+      const saved = state.questProgress[key] ?? { progress: 0, claimed: false };
+      const progress = Math.min(quest.target, Math.max(0, Number.isSafeInteger(saved.progress) ? saved.progress : 0));
+      return { ...quest, period, periodKey, progress, claimed: saved.claimed === true, completed: progress >= quest.target };
+    });
+  }
+  return board;
+}
+
+export async function recordQuestProgress(guildId, userId, action, amount = 1) {
+  if (!guildId || !userId || !['message', 'daily_claim', 'work_claim'].includes(action) || !Number.isSafeInteger(amount) || amount < 1) {
+    throw new Error('Invalid quest progress event.');
+  }
+  let changed = false;
+  for (const period of ['daily', 'weekly']) {
+    const periodKey = getQuestPeriodKey(period);
+    for (const quest of QUESTS[period].filter(item => item.action === action)) {
+      const key = questProgressKey(guildId, userId, period, periodKey, quest.id);
+      const next = advanceQuestProgress(state.questProgress[key], quest, amount);
+      const previous = state.questProgress[key] ?? { progress: 0, claimed: false };
+      if (next.progress !== previous.progress) {
+        state.questProgress[key] = { progress: next.progress, claimed: previous.claimed === true };
+        changed = true;
+      }
+    }
+  }
+  if (changed) await saveStore();
+  return getQuestBoard(guildId, userId);
+}
+
+export async function claimCompletedQuests(guildId, userId, now = Date.now()) {
+  if (!guildId || !userId) throw new Error('A guild and member are required to claim quests.');
+  const board = getQuestBoard(guildId, userId, now);
+  const completed = [...board.daily, ...board.weekly].filter(quest => quest.completed && !quest.claimed);
+  if (!completed.length) return { claimedCount: 0, totalReward: 0, balance: account(guildId, userId).coins };
+  const totalReward = completed.reduce((sum, quest) => sum + quest.reward, 0);
+  const wallet = account(guildId, userId);
+  const nextBalance = wallet.coins + totalReward;
+  if (!Number.isSafeInteger(totalReward) || !Number.isSafeInteger(nextBalance)) throw new Error('Wallet balance limit reached.');
+  for (const quest of completed) {
+    wallet.coins += quest.reward;
+    const key = questProgressKey(guildId, userId, quest.period, quest.periodKey, quest.id);
+    state.questProgress[key] = { progress: quest.target, claimed: true };
+    recordEconomyTransaction({
+      guildId,
+      userId,
+      type: quest.period === 'daily' ? 'quest_daily' : 'quest_weekly',
+      amount: quest.reward,
+      balance: wallet.coins,
+      transactionId: crypto.randomUUID(),
+      description: 'Quest: ' + quest.title,
+    });
+  }
+  await saveStore();
+  return { claimedCount: completed.length, totalReward, balance: wallet.coins };
 }
 
 function account(guildId, userId) {

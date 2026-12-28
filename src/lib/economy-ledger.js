@@ -1,4 +1,4 @@
-const ENTRY_TYPES = new Set(['credit', 'debit', 'daily', 'work', 'purchase', 'transfer_in', 'transfer_out']);
+const ENTRY_TYPES = new Set(['credit', 'debit', 'daily', 'work', 'purchase', 'transfer_in', 'transfer_out', 'quest_daily', 'quest_weekly']);
 
 export function createLedgerEntry(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid economy ledger entry.');

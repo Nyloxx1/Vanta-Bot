@@ -7,7 +7,7 @@ import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_T
 import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, reportMatchResult, confirmMatchResult } from './gaming-system.js';
 import { isLfgExpired } from './lfg.js';
 import { validateEventDetails, joinEventState, leaveEventState, markEventAttendanceState } from './event-system.js';
-import { validateAutomationWorkflow, MAX_AUTOMATIONS_PER_GUILD, AUTOMATION_COOLDOWN_MS } from './automation-system.js';
+import { validateAutomationWorkflow, MAX_AUTOMATIONS_PER_GUILD, MAX_AUTOMATION_RUNS_PER_GUILD_HOUR, AUTOMATION_COOLDOWN_MS } from './automation-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -1005,6 +1005,7 @@ export async function createAutomationWorkflow(entry) {
   if (!validation.ok) {
     const messages = {
       invalid: 'Invalid workflow details.',
+      owner: 'A workflow must belong to a server and have an owner.',
       trigger: 'Choose a supported trigger.',
       action: 'That action is not allowed.',
       channel: 'Choose a valid text channel.',
@@ -1075,6 +1076,8 @@ export async function beginAutomationRun(guildId, workflowId, sourceKey, trigger
   if (!workflow || !workflow.enabled || workflow.completedAt) return null;
   const now = Date.now();
   if (now - (workflow.lastRunAt || 0) < AUTOMATION_COOLDOWN_MS) return null;
+  const recentGuildRuns = state.automationRuns.filter(run => run.guildId === guildId && now - run.createdAt < 60 * 60 * 1000).length;
+  if (recentGuildRuns >= MAX_AUTOMATION_RUNS_PER_GUILD_HOUR) return null;
   if (state.automationRuns.some(run => run.workflowId === workflowId && run.sourceKey === sourceKey)) return null;
   workflow.lastRunAt = now;
   const run = {

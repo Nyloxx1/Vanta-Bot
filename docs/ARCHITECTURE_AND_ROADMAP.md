@@ -589,3 +589,13 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
 
 Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.
+
+
+## Stage 11 — Community invite attribution
+
+- Added guild-scoped invite tracking with persisted inviter totals and idempotent member-join records.
+- Added `/invites setup`, `disable`, `sync`, `leaderboard` and `user`.
+- Seeded invite-use snapshots at startup and on explicit sync; member joins compare invite counters.
+- Attribution is recorded only when exactly one invite counter increased. Concurrent/ambiguous, vanity, missing or otherwise unobservable uses are recorded as unknown rather than incorrectly credited.
+- Requires the Guild Invites gateway intent and Manage Server for invite reads. Configured log channel permissions are validated.
+- Added helper and store persistence tests plus `docs/INVITE_TRACKING.md`.

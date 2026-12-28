@@ -12,6 +12,7 @@ import { DEFAULT_ANALYTICS_RETENTION_DAYS, validateAnalyticsRetention, getUtcDay
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
+import { getSettingDefinition, parseSettingValue } from '../core/module-registry/settings.js';
 
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
@@ -681,6 +682,59 @@ export async function setGuildModuleSetting(guildId, moduleId, definition, value
   if (state.auditEvents.length > 1000) state.auditEvents.splice(0, state.auditEvents.length - 1000);
   await saveStore();
   return { previous, value };
+}
+
+export async function applyGuildConfigurationImport(guildId, changes, actorId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (!guildId || !actorId || !Array.isArray(changes) || !changes.length || changes.length > 100) {
+    throw new Error('Invalid configuration import request.');
+  }
+  const current = structuredClone(getGuildSettings(guildId));
+  const next = structuredClone(current);
+  const seen = new Set();
+  const auditEntries = [];
+  for (const change of changes) {
+    const identity = change?.moduleId + '.' + change?.key;
+    if (seen.has(identity)) throw new Error('Duplicate setting in configuration import: ' + identity + '.');
+    seen.add(identity);
+    const definition = getSettingDefinition(change?.moduleId, change?.key);
+    if (!definition || !['boolean', 'integer'].includes(definition.type)) {
+      throw new Error('Unsupported setting in configuration import: ' + identity + '.');
+    }
+    const parsed = parseSettingValue(definition, String(change.value));
+    if (!parsed.valid || (definition.type === 'boolean' && typeof change.value !== 'boolean') || (definition.type === 'integer' && !Number.isInteger(change.value))) {
+      throw new Error('Invalid value for ' + identity + '.');
+    }
+    const previous = definition.path.reduce((value, key) => value?.[key], next);
+    let target = next;
+    for (const key of definition.path.slice(0, -1)) {
+      if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) target[key] = {};
+      target = target[key];
+    }
+    target[definition.path.at(-1)] = parsed.value;
+    if (previous !== parsed.value) {
+      auditEntries.push({
+        id: crypto.randomUUID(), guildId, actorId, moduleId: change.moduleId,
+        key: change.key, oldValue: previous ?? null, newValue: parsed.value,
+        createdAt: new Date().toISOString(), source: 'configuration-import',
+      });
+    }
+  }
+  if (next.leveling.minXp > next.leveling.maxXp) {
+    throw new Error('Minimum XP cannot be higher than maximum XP.');
+  }
+  if (!auditEntries.length) return { changed: 0, unchanged: changes.length };
+  const previousAuditEvents = state.auditEvents;
+  state.settings[guildId] = next;
+  state.auditEvents = [...previousAuditEvents, ...auditEntries].slice(-1000);
+  try {
+    await saveStore();
+  } catch (error) {
+    state.settings[guildId] = current;
+    state.auditEvents = previousAuditEvents;
+    throw error;
+  }
+  return { changed: auditEntries.length, unchanged: changes.length - auditEntries.length };
 }
 
 export function getModuleSettingHistory(guildId, limit = 10) {

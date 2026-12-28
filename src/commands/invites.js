@@ -30,6 +30,9 @@ export async function execute(interaction, client) {
   const sub = interaction.options.getSubcommand();
   const settings = getInviteTrackingSettings(interaction.guildId);
   if (sub === 'setup') {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      return interaction.reply({ content: 'You need Manage Server to configure invite tracking.', ephemeral: true });
+    }
     const channel = interaction.options.getChannel('channel', true);
     const bot = interaction.guild.members.me ?? await interaction.guild.members.fetchMe().catch(() => null);
     if (!channel?.isTextBased() || channel.guildId !== interaction.guildId) {

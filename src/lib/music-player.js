@@ -125,7 +125,16 @@ async function playNext(guildId, session) {
     const connectTimeout = setTimeout(() => controller.abort(new Error('Audius stream connection timed out.')), 20_000);
     let response;
     try {
-      response = await fetch(new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: controller.signal });
+      const endpoint = new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE);
+      response = await fetch(endpoint, { headers: apiHeaders(), redirect: 'manual', signal: controller.signal });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        if (!location) throw new Error('Audius returned a redirect without a stream location.');
+        const streamUrl = new URL(location, endpoint);
+        if (streamUrl.protocol !== 'https:' || streamUrl.username || streamUrl.password) throw new Error('Audius returned an unsafe stream destination.');
+        await response.body?.cancel().catch(() => {});
+        response = await fetch(streamUrl, { redirect: 'follow', signal: controller.signal });
+      }
     } finally {
       clearTimeout(connectTimeout);
     }
@@ -140,7 +149,10 @@ async function playNext(guildId, session) {
       session.current = null;
       if (session.player.state.status !== AudioPlayerStatus.Idle) session.player.stop(true);
     });
-    Readable.fromWeb(response.body).on('error', () => ffmpeg.kill('SIGKILL')).pipe(ffmpeg.stdin);
+    const audioInput = Readable.fromWeb(response.body);
+    audioInput.on('error', () => ffmpeg.kill('SIGKILL'));
+    ffmpeg.stdin.on('error', () => {});
+    audioInput.pipe(ffmpeg.stdin);
     const resource = createAudioResource(ffmpeg.stdout, { inputType: StreamType.OggOpus });
     session.current = track;
     session.player.play(resource);

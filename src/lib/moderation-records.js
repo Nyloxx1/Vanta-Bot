@@ -19,3 +19,11 @@ export function filterModerationCases(entries, filters = {}) {
     return bTime - aTime;
   });
 }
+
+export function softDeleteModeratorNote(note, actorId, canManageGuild = false, deletedAt = new Date().toISOString()) {
+  if (!note || note.deletedAt) return { error: 'not-found' };
+  if (!canRemoveModeratorNote(note, actorId, canManageGuild)) return { error: 'not-authorized' };
+  note.deletedAt = deletedAt;
+  note.deletedBy = actorId;
+  return { noteId: note.id, deletedAt };
+}

@@ -681,3 +681,11 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Listings escrow items immediately. Purchases transfer V-Coins and items in one persisted state write and create paired economy ledger entries.
 - Sellers can cancel and recover escrowed items; buyers cannot purchase their own listings and listings can only sell once.
 - Added tests for escrow, duplicate purchases, ownership checks and cancellation. See `docs/MARKETPLACE.md`.
+
+
+## Stage 21 — Automation engine (approved role action slice)
+
+- Expanded the allowlisted workflow actions with `assign_role`, restricted to the `member_join` trigger.
+- Role selection is explicit; @everyone, managed roles, roles at/above VANTA's highest role and missing Manage Roles permission are rejected at setup, approval and execution.
+- Workflows remain paused until a Manage Server administrator explicitly enables them. Execution is guild-scoped and recorded in the existing automation run history.
+- Added validation tests and operational documentation. No arbitrary code or shell execution is supported.

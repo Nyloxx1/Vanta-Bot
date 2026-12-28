@@ -25,3 +25,8 @@ Only members with Manage Server (or the server owner) can create, enable or disa
 ## Ready-made templates\n\nUse `/automation templates` to browse eight built-in templates, then `/automation use-template` to select one, choose its destination channel and optionally customise the message or keyword. Scheduled templates also require a timezone-aware `run_at` value. Every template is created paused and still requires a dry run and explicit activation. See [Automation Templates](AUTOMATION_TEMPLATES.md) for the catalogue.\n\n## Operational notes
 
 The scheduler runs in the existing bot process and checks due workflows alongside other recurring jobs. Keep VANTA on one running instance while using its SQLite database. No website, external provider or hosting change is required.
+
+
+## Approved role assignment action
+
+The workflow builder also supports `assign_role`, but only with the `member_join` trigger. Administrators select one existing role. The workflow remains paused until explicitly enabled. VANTA validates that the role is not @everyone or managed, that it sits below VANTA's highest role, and that VANTA has Manage Roles—both when the workflow is enabled and when it executes. Role assignment is recorded in the workflow execution history. No arbitrary role IDs are accepted at runtime.

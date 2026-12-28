@@ -1443,6 +1443,8 @@ export async function createAutomationWorkflow(entry) {
       mentions: 'Mass mentions are not allowed in automation messages.',
       keyword: 'A keyword trigger needs a 2–80 character keyword.',
       'run-at': 'A scheduled workflow must be within the next year.',
+      role: 'Choose a valid role for the workflow.',
+      'role-trigger': 'Role assignment is only supported for member-join triggers.',
     };
     throw new Error(messages[validation.reason] || 'Invalid workflow.');
   }
@@ -1454,9 +1456,10 @@ export async function createAutomationWorkflow(entry) {
     ownerId: entry.ownerId,
     triggerType: entry.triggerType,
     keyword: entry.triggerType === 'keyword' ? entry.keyword.trim() : '',
-    actionType: 'send_message',
-    channelId: entry.channelId,
-    message: entry.message.trim(),
+    actionType: entry.actionType || 'send_message',
+    channelId: entry.actionType === 'assign_role' ? null : entry.channelId,
+    message: entry.actionType === 'assign_role' ? '' : entry.message.trim(),
+    roleId: entry.actionType === 'assign_role' ? entry.roleId : null,
     runAt: entry.triggerType === 'scheduled' ? entry.runAt : null,
     enabled: false,
     lastRunAt: 0,

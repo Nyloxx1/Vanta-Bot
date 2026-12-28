@@ -52,3 +52,15 @@ test('dry-run preview describes actions but never executes them', () => {
   assert.match(preview.action, /Send a message/);
   assert.match(preview.approval, /explicitly enable/);
 });
+
+
+test('assign_role automation is limited to member joins and requires a valid role', () => {
+  const roleWorkflow = {
+    guildId: base.guildId, ownerId: base.ownerId, triggerType: 'member_join',
+    actionType: 'assign_role', roleId: '345678901234567890',
+  };
+  assert.deepEqual(validateAutomationWorkflow(roleWorkflow), { ok: true });
+  assert.equal(validateAutomationWorkflow({ ...roleWorkflow, triggerType: 'keyword' }).reason, 'role-trigger');
+  assert.equal(validateAutomationWorkflow({ ...roleWorkflow, roleId: 'bad' }).reason, 'role');
+  assert.match(buildAutomationPreview(roleWorkflow).action, /Assign role/);
+});

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
 import { getSettingDefinition, parseSettingValue } from '../core/module-registry/settings.js';
-import { canRemoveModeratorNote } from './moderation-records.js';
+import { softDeleteModeratorNote } from './moderation-records.js';
 
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
@@ -120,12 +120,10 @@ export function getModeratorNotes(guildId, userId) {
 export async function removeModeratorNote(guildId, noteId, actorId, canManageGuild = false) {
   if (!guildId || !noteId || !actorId) throw new Error('A guild, note reference and moderator are required.');
   const note = state.moderatorNotes.find(item => item.guildId === guildId && item.id.toUpperCase() === String(noteId).toUpperCase());
-  if (!note || note.deletedAt) return { error: 'not-found' };
-  if (!canRemoveModeratorNote(note, actorId, canManageGuild)) return { error: 'not-authorized' };
-  note.deletedAt = new Date().toISOString();
-  note.deletedBy = actorId;
+  const result = softDeleteModeratorNote(note, actorId, canManageGuild);
+  if (result.error) return result;
   await saveStore();
-  return { noteId: note.id, deletedAt: note.deletedAt };
+  return result;
 }
 
 export async function createModmailThread(entry) {

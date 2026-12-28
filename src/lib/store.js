@@ -18,9 +18,9 @@ import { softDeleteModeratorNote } from './moderation-records.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -31,7 +31,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -211,6 +211,58 @@ export async function saveStarboardEntry(entry) {
   else state.starboardEntries.push({ ...entry, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   await saveStore();
   return getStarboardEntry(entry.guildId, entry.sourceMessageId);
+}
+
+export async function recordMemberMilestoneJoin(guildId, userId, joinedAt) {
+  if (!guildId || !userId) throw new Error('A member milestone needs a guild and member.');
+  const timestamp = new Date(joinedAt).toISOString();
+  const existing = state.memberMilestones.find(item => item.guildId === guildId && item.userId === userId);
+  if (existing) {
+    existing.joinedAt = timestamp;
+    existing.announcedYears = Array.isArray(existing.announcedYears) ? existing.announcedYears : [];
+    existing.updatedAt = new Date().toISOString();
+  } else {
+    state.memberMilestones.push({ guildId, userId, joinedAt: timestamp, announcedYears: [], createdAt: new Date().toISOString() });
+  }
+  await saveStore();
+  return state.memberMilestones.find(item => item.guildId === guildId && item.userId === userId);
+}
+
+export function getDueMemberAnniversaries(date = new Date()) {
+  const now = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(now.getTime())) throw new Error('A valid anniversary date is required.');
+  const month = now.getUTCMonth(), day = now.getUTCDate(), year = now.getUTCFullYear();
+  return state.memberMilestones.flatMap(item => {
+    const joined = new Date(item.joinedAt);
+    if (!Number.isFinite(joined.getTime())) return [];
+    const anniversaryDay = joined.getUTCMonth() === 1 && joined.getUTCDate() === 29 && !isLeapYear(year) ? 28 : joined.getUTCDate();
+    const years = year - joined.getUTCFullYear();
+    if (years < 1 || joined.getUTCMonth() !== month || anniversaryDay !== day) return [];
+    if ((item.announcedYears || []).includes(years)) return [];
+    return [{ guildId: item.guildId, userId: item.userId, years, joinedAt: item.joinedAt }];
+  });
+}
+
+export async function markMemberAnniversaryAnnounced(guildId, userId, years) {
+  if (!guildId || !userId || !Number.isInteger(years) || years < 1) throw new Error('A valid member anniversary is required.');
+  const item = state.memberMilestones.find(entry => entry.guildId === guildId && entry.userId === userId);
+  if (!item) return false;
+  item.announcedYears = [...new Set([...(item.announcedYears || []), years])].sort((a, b) => a - b);
+  item.updatedAt = new Date().toISOString();
+  await saveStore();
+  return true;
+}
+
+export async function removeMemberMilestoneMember(guildId, userId) {
+  const before = state.memberMilestones.length;
+  state.memberMilestones = state.memberMilestones.filter(item => item.guildId !== guildId || item.userId !== userId);
+  if (state.memberMilestones.length === before) return false;
+  await saveStore();
+  return true;
+}
+
+function isLeapYear(year) {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
 export async function removeStarboardEntry(guildId, sourceMessageId) {
@@ -625,7 +677,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!', applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
+    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {

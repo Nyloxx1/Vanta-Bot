@@ -24,8 +24,10 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('create').setDescription('Create a disabled automation workflow.')
     .addStringOption(o => o.setName('trigger').setDescription('What starts the workflow').setRequired(true)
       .addChoices({ name: 'Keyword in a message', value: 'keyword' }, { name: 'Member joins', value: 'member_join' }, { name: 'One-time scheduled', value: 'scheduled' }))
-    .addChannelOption(o => o.setName('channel').setDescription('Channel where VANTA sends the message').setRequired(true))
-    .addStringOption(o => o.setName('message').setDescription('Message to send (no mass mentions)').setRequired(true).setMaxLength(1800))
+    .addStringOption(o => o.setName('action').setDescription('Approved workflow action').setRequired(true).addChoices({ name: 'Send a message', value: 'send_message' }, { name: 'Assign a role when a member joins', value: 'assign_role' }))
+    .addChannelOption(o => o.setName('channel').setDescription('Required for send_message actions'))
+    .addStringOption(o => o.setName('message').setDescription('Required for send_message actions (no mass mentions)').setMaxLength(1800))
+    .addRoleOption(o => o.setName('role').setDescription('Required for assign_role actions'))
     .addStringOption(o => o.setName('keyword').setDescription('Required for the keyword trigger').setMaxLength(80))
     .addStringOption(o => o.setName('run_at').setDescription('Required for scheduled trigger; ISO date with timezone').setMaxLength(40)))
   .addSubcommand(s => s.setName('list').setDescription('List this server’s automation workflows.'))
@@ -106,7 +108,7 @@ export async function execute(interaction) {
   if (sub === 'list') {
     const workflows = getAutomationWorkflows(interaction.guildId);
     if (!workflows.length) return interaction.reply({ content: 'No workflows yet. Use /automation templates to browse ready-made workflows.', ephemeral: true });
-    const lines = workflows.slice(0, 20).map(w => '**' + w.id + '** · ' + (w.enabled ? '🟢 Enabled' : '⏸️ Paused') + '\nTrigger: ' + w.triggerType + (w.keyword ? ' · "' + w.keyword + '"' : '') + ' · Action: send message to <#' + w.channelId + '>');
+    const lines = workflows.slice(0, 20).map(w => '**' + w.id + '** · ' + (w.enabled ? '🟢 Enabled' : '⏸️ Paused') + '\nTrigger: ' + w.triggerType + (w.keyword ? ' · "' + w.keyword + '"' : '') + ' · Action: ' + (w.actionType === 'assign_role' ? 'assign <@&' + w.roleId + '>' : 'send message to <#' + w.channelId + '>'));
     return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x9b6dff).setTitle('VANTA Automations').setDescription(lines.join('\n\n'))], ephemeral: true });
   }
 
@@ -114,19 +116,33 @@ export async function execute(interaction) {
   if (sub === 'create') {
     if (!canManage(interaction)) return interaction.reply({ content: 'You need Manage Server to create automation workflows.', ephemeral: true });
     const triggerType = interaction.options.getString('trigger');
+    const actionType = interaction.options.getString('action');
     const channel = interaction.options.getChannel('channel');
-    const message = interaction.options.getString('message').trim();
+    const message = interaction.options.getString('message')?.trim() || '';
+    const role = interaction.options.getRole('role');
     const keyword = interaction.options.getString('keyword')?.trim() || '';
     const runAtInput = interaction.options.getString('run_at')?.trim() || '';
     const runAt = triggerType === 'scheduled' ? parseScheduledTime(runAtInput) : null;
-    if (!channel?.isTextBased() || !channel.permissionsFor(interaction.guild.members.me)?.has(['ViewChannel', 'SendMessages'])) {
-      return interaction.reply({ content: 'Choose a text channel where VANTA has View Channel and Send Messages.', ephemeral: true });
-    }
     if (triggerType === 'keyword' && !keyword) return interaction.reply({ content: 'The keyword trigger requires the keyword option.', ephemeral: true });
     if (triggerType === 'scheduled' && !Number.isFinite(runAt)) return interaction.reply({ content: 'The scheduled trigger requires run_at as a future ISO date with an explicit timezone.', ephemeral: true });
     if (triggerType !== 'scheduled' && runAtInput) return interaction.reply({ content: 'Only scheduled workflows use run_at.', ephemeral: true });
+    let channelId = null, roleId = null;
+    if (actionType === 'send_message') {
+      if (!channel?.isTextBased() || !channel.permissionsFor(interaction.guild.members.me)?.has(['ViewChannel', 'SendMessages'])) return interaction.reply({ content: 'Choose a text channel where VANTA has View Channel and Send Messages.', ephemeral: true });
+      if (!message) return interaction.reply({ content: 'The send_message action requires a message.', ephemeral: true });
+      if (role) return interaction.reply({ content: 'Remove the role option for send_message actions.', ephemeral: true });
+      channelId = channel.id;
+    } else {
+      if (triggerType !== 'member_join') return interaction.reply({ content: 'Role assignment is only available for the member_join trigger.', ephemeral: true });
+      const bot = interaction.guild.members.me ?? await interaction.guild.members.fetchMe().catch(() => null);
+      if (!role || role.id === interaction.guild.id || role.managed || !bot?.permissions.has(PermissionFlagsBits.ManageRoles) || role.position >= bot.roles.highest.position) {
+        return interaction.reply({ content: 'Choose an assignable role below VANTA’s highest role; VANTA needs Manage Roles.', ephemeral: true });
+      }
+      if (channel || message) return interaction.reply({ content: 'Remove channel and message options for assign_role actions.', ephemeral: true });
+      roleId = role.id;
+    }
     try {
-      const workflow = await createAutomationWorkflow({ guildId: interaction.guildId, ownerId: interaction.user.id, triggerType, keyword, channelId: channel.id, message, runAt, actionType: 'send_message' });
+      const workflow = await createAutomationWorkflow({ guildId: interaction.guildId, ownerId: interaction.user.id, triggerType, keyword, channelId, message, runAt, actionType, roleId });
       const preview = buildAutomationPreview(workflow);
       return interaction.reply({
         embeds: [new EmbedBuilder().setColor(0x9b6dff).setTitle('Automation created · ' + workflow.id)
@@ -154,6 +170,13 @@ export async function execute(interaction) {
   }
   if (!canManage(interaction)) return interaction.reply({ content: 'You need Manage Server to enable or pause workflows.', ephemeral: true });
   const enabled = sub === 'enable';
+  if (enabled && workflow.actionType === 'assign_role') {
+    const role = await interaction.guild.roles.fetch(workflow.roleId).catch(() => null);
+    const bot = interaction.guild.members.me ?? await interaction.guild.members.fetchMe().catch(() => null);
+    if (!role || role.id === interaction.guild.id || role.managed || !bot?.permissions.has(PermissionFlagsBits.ManageRoles) || role.position >= bot.roles.highest.position) {
+      return interaction.reply({ content: 'This role can no longer be assigned. Check that it exists, is not managed, is below VANTA’s highest role and that VANTA has Manage Roles.', ephemeral: true });
+    }
+  }
   await setAutomationWorkflowEnabled(interaction.guildId, id, enabled);
   return interaction.reply({ content: enabled ? '✅ Workflow ' + id + ' is enabled. This is the explicit approval to let it run.' : '⏸️ Workflow ' + id + ' has been paused.', ephemeral: true });
 }

@@ -14,6 +14,8 @@ const labels = {
   purchase: 'Shop purchase',
   transfer_in: 'Received',
   transfer_out: 'Sent',
+  quest_daily: 'Daily quest reward',
+  quest_weekly: 'Weekly quest reward',
 };
 
 export async function execute(interaction) {

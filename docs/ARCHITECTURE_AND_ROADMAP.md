@@ -577,3 +577,15 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Event hosts and staff can cancel events. Members with Manage Events or Manage Server can record attendance for registered attendees.
 - Optional reminders are persisted and delivered by the background scheduler; scheduled events automatically transition to completed when their start time arrives.
 - Event records, RSVP lists, waitlists, reminders and attendance are persisted in the SQLite-backed app state and isolated by guild. No deployment is performed.
+
+
+## Expansion sequence 1 — Control-plane foundation (Stage 10, first slice)
+
+- Expanded the shared module settings schema with explicit defaults, setting types, validation bounds and paths.
+- Added `/vanta panel`, an ephemeral Discord-native module/settings picker with modals for boolean/integer settings and native channel/role pickers.
+- Added reset-to-default controls; reset and edits are saved through the existing audited settings service.
+- Added `/vanta setup` as a read-only guided checklist and `/vanta help` for contextual command guidance.
+- Channel configuration checks the selected channel and VANTA's View Channel/Send Messages permissions. Role configuration rejects managed/everyone roles and roles at or above VANTA's highest role.
+- Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
+
+Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.

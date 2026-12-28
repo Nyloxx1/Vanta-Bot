@@ -36,6 +36,8 @@ function buildProfileEmbed(user, profile, xp, reputation, stats, seasonXp) {
       { name: 'Reputation', value: reputation === null ? '🔒 Private' : '⭐ ' + reputation.toLocaleString(), inline: true },
       { name: 'Favourite game', value: safeText(profile.favoriteGame) || 'Not set', inline: true },
       { name: 'Platform', value: safeText(profile.platform) || 'Not set', inline: true },
+      { name: 'Game username / ID', value: safeText(profile.gameUsername) || 'Not set', inline: true },
+      { name: 'Rank', value: safeText(profile.gameRank) || 'Not set', inline: true },
       { name: 'Achievements', value: badges.length ? badges.map(item => item.emoji + ' **' + item.name + '**').join('\n') : 'No badges earned yet.', inline: false },
     )
     .setFooter({ text: 'VANTA Profile • ' + (profile.visibility === 'private' ? 'Private profile' : 'Server profile') });
@@ -60,11 +62,13 @@ export async function execute(interaction) {
     const game = makeInput('game', 'Favourite game', TextInputStyle.Short, 40, profile.favoriteGame);
     const platform = makeInput('platform', 'Platform (PC, PlayStation, Xbox...)', TextInputStyle.Short, 40, profile.platform);
     const title = makeInput('title', 'Display title', TextInputStyle.Short, 32, profile.title);
+    const gameDetails = makeInput('gameDetails', 'Player ID | rank (e.g. Alex | Diamond)', TextInputStyle.Short, 90, [profile.gameUsername, profile.gameRank].filter(Boolean).join(' | '));
     modal.addComponents(
       new ActionRowBuilder().addComponents(bio),
       new ActionRowBuilder().addComponents(game),
       new ActionRowBuilder().addComponents(platform),
       new ActionRowBuilder().addComponents(title),
+      new ActionRowBuilder().addComponents(gameDetails),
     );
     return interaction.showModal(modal);
   }
@@ -91,11 +95,14 @@ export async function handleModalSubmit(interaction) {
   if (!interaction.guild || interaction.customId !== 'vanta:profile:edit') {
     return interaction.reply({ content: 'That profile form is invalid or expired.', ephemeral: true });
   }
+  const [gameUsername = '', gameRank = ''] = interaction.fields.getTextInputValue('gameDetails').split('|').map(value => value.trim());
   const patch = {
     bio: interaction.fields.getTextInputValue('bio'),
     favoriteGame: interaction.fields.getTextInputValue('game'),
     platform: interaction.fields.getTextInputValue('platform'),
     title: interaction.fields.getTextInputValue('title'),
+    gameUsername: gameUsername.slice(0, 48),
+    gameRank: gameRank.slice(0, 40),
   };
   await updateMemberProfile(interaction.guildId, interaction.user.id, patch);
   return interaction.reply({ content: '✅ Your VANTA profile has been updated. Use **/profile view** to see it.', ephemeral: true });

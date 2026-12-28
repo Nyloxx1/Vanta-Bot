@@ -5,6 +5,7 @@ import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } fro
 import { validateReputationGive, getReputationCooldown, countReputation, buildReputationLeaderboard } from './reputation-system.js';
 import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_TIERS } from './season-system.js';
 import { validateTeamDetails, validateTournamentSize, buildTournamentBracket } from './gaming-system.js';
+import { isLfgExpired } from './lfg.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -256,7 +257,7 @@ export async function setLfgPostMessage(guildId, id, channelId, messageId) {
   return post;
 }
 export function getLfgPosts(guildId, openOnly = true) {
-  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || (post.status === 'open' && (!post.expiresAt || post.expiresAt > Date.now()))));
+  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || (post.status === 'open' && !isLfgExpired(post))));
 }
 export function getLfgPost(guildId, id) {
   return state.lfgPosts.find(post => post.guildId === guildId && post.id.toLowerCase() === id.toLowerCase()) ?? null;
@@ -265,7 +266,7 @@ export async function joinLfgPost(guildId, id, userId) {
   const post = getLfgPost(guildId, id);
   if (!post) return { error: 'not-found' };
   if (post.status !== 'open') return { error: 'closed' };
-  if (post.expiresAt && post.expiresAt <= Date.now()) { post.status = 'expired'; await saveStore(); return { error: 'expired', post }; }
+  if (isLfgExpired(post)) { post.status = 'expired'; await saveStore(); return { error: 'expired', post }; }
   if (post.players.includes(userId)) return { error: 'already-joined', post };
   if (post.players.length >= post.slots) return { error: 'full', post };
   post.players.push(userId);

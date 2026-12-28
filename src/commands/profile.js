@@ -50,10 +50,15 @@ export async function execute(interaction) {
     const modal = new ModalBuilder()
       .setCustomId('vanta:profile:edit')
       .setTitle('Edit your VANTA profile');
-    const bio = new TextInputBuilder().setCustomId('bio').setLabel('Short bio').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(250).setValue(profile.bio || '');
-    const game = new TextInputBuilder().setCustomId('game').setLabel('Favourite game').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40).setValue(profile.favoriteGame || '');
-    const platform = new TextInputBuilder().setCustomId('platform').setLabel('Platform (PC, PlayStation, Xbox...)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40).setValue(profile.platform || '');
-    const title = new TextInputBuilder().setCustomId('title').setLabel('Display title').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(32).setValue(profile.title || '');
+    const makeInput = (id, label, style, maxLength, value) => {
+      const input = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(false).setMaxLength(maxLength);
+      if (value) input.setValue(value);
+      return input;
+    };
+    const bio = makeInput('bio', 'Short bio', TextInputStyle.Paragraph, 250, profile.bio);
+    const game = makeInput('game', 'Favourite game', TextInputStyle.Short, 40, profile.favoriteGame);
+    const platform = makeInput('platform', 'Platform (PC, PlayStation, Xbox...)', TextInputStyle.Short, 40, profile.platform);
+    const title = makeInput('title', 'Display title', TextInputStyle.Short, 32, profile.title);
     modal.addComponents(
       new ActionRowBuilder().addComponents(bio),
       new ActionRowBuilder().addComponents(game),
@@ -75,7 +80,7 @@ export async function execute(interaction) {
     return interaction.reply({ content: '🔒 That member has set their profile to private.', ephemeral: true });
   }
   const xp = getXp(interaction.guildId, target.id);
-  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp)], allowedMentions: { parse: [] } });
+  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
 }
 
 export async function handleModalSubmit(interaction) {

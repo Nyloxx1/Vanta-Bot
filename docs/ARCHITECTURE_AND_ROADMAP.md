@@ -641,3 +641,11 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Existing members are not backfilled automatically; tracking begins when the feature is enabled and members join/rejoin.
 - Added tests for guild isolation, duplicate prevention, rejoining and leap-day handling. See `docs/MEMBER_MILESTONES.md`.
 - Remaining Stage 17 work: social feed, richer starboard controls and community challenges. Invite attribution and application/confession review already exist in earlier slices.
+
+
+## Stage 17 — Community engagement (social feed slice)
+
+- Added a Discord-native social feed configured with `/social setup`, `/social disable` and member `/social post`.
+- Posts include a private report button. Reports are deduplicated per reporter/post and forwarded to the configured staff log channel; VANTA does not auto-punish based on reports.
+- Staff can remove posts with `/social remove`. Removal is recorded in persistent guild-scoped state.
+- Added tests for guild isolation, self-report rejection, duplicate reports and moderation removal. See `docs/SOCIAL_FEED.md`.

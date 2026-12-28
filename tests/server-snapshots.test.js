@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServerSnapshot, summarizeSnapshot, validateSnapshotName } from '../src/lib/server-snapshots.js';
+import { createServerSnapshot, summarizeSnapshot, validateSnapshotName, buildSnapshotRestorePreview } from '../src/lib/server-snapshots.js';
 
 const overwrite = { id: 'everyone', type: 0, allow: { bitfield: 1024n }, deny: { bitfield: 2048n } };
 function makeGuild() {
@@ -32,4 +32,31 @@ test('server snapshot captures roles, channels and permission overwrites without
 test('snapshot rejects invalid guild inputs and names', () => {
   assert.throws(() => createServerSnapshot(null, 'valid', 'user'));
   assert.throws(() => createServerSnapshot(makeGuild(), '../invalid', 'user'));
+});
+
+test('restore preview reports missing and changed objects while preserving extras', () => {
+  const guild = makeGuild();
+  const snapshot = createServerSnapshot(guild, 'before-change', 'user-1', 1234);
+  const role = guild.roles.cache.get('role-1');
+  role.color = 456;
+  guild.channels.cache.get('text').topic = 'updated';
+  guild.channels.cache.delete('cat');
+  guild.channels.cache.set('extra', {
+    id: 'extra', name: 'new-channel', type: 0, parentId: null, rawPosition: 5,
+    topic: null, nsfw: false, rateLimitPerUser: 0,
+    permissionOverwrites: { cache: new Map() },
+  });
+
+  const preview = buildSnapshotRestorePreview(guild, snapshot);
+  assert.equal(preview.summary.changedRoles, 1);
+  assert.equal(preview.summary.changedChannels, 1);
+  assert.equal(preview.summary.missingChannels, 1);
+  assert.equal(preview.summary.preservedExtraChannels, 1);
+  assert.equal(preview.destructiveChanges, 0);
+  assert.equal(preview.extraChannels[0].id, 'extra');
+});
+
+test('restore preview rejects snapshots from another guild', () => {
+  const snapshot = createServerSnapshot(makeGuild(), 'backup', 'user-1');
+  assert.throws(() => buildSnapshotRestorePreview({ ...makeGuild(), id: 'another-guild' }, snapshot), /different server/);
 });

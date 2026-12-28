@@ -325,9 +325,11 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 
 **Deliverables**
 - Member profiles, achievements, titles and badges.
+- Implemented in this slice: guild-scoped member profiles with editable bio, favourite game, platform and display title; public/private visibility; level milestone badges derived from existing XP.
 - Daily/weekly quests and seasonal progression.
 - Item rarity, crafting, trading and marketplace.
 - Economy ledger, atomic transfers, anti-duplication and admin adjustment audit.
+- Implemented in this slice: a capped, guild-scoped V-Coins ledger for rewards, purchases, balance adjustments and both sides of transfers, plus a private `/economy history` view. The existing SQLite app-state write transaction persists balances and ledger entries together.\n- Implemented in this slice: `/quests` displays three daily and three weekly goals, tracks accepted member messages and successful daily/work claims, and provides a private claim button. Quest progress is guild/member/period scoped, resets on UTC day/Monday boundaries, and completed rewards are paid once with ledger entries.
 - Leaderboards with pagination and privacy settings.
 
 **Exit criteria:** Concurrent transaction tests prove no currency duplication or negative balance; rewards are idempotent; members can inspect transaction history.
@@ -366,14 +368,18 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 
 ### Stage 9 — Analytics and advanced integrations
 
-**Deliverables**
-- Privacy-aware activity aggregates and server health scoring.
-- Retention controls and configurable data deletion.
-- External integration adapters and a documented, permission-scoped API only if a real use case requires it.
-- Optional AI provider module, quotas, human-review flow and fallback behaviour.
-- Operational status and diagnostics.
+**Implemented in this slice**
+- Opt-in, guild-scoped daily aggregates for non-bot member messages and member joins. Message content, channel IDs and member identities are not stored in analytics.
+- `/analytics overview` reports 7/30-day aggregates; `/analytics retention` configures 7–90 day retention (30-day default); `/analytics purge` deletes expired records after explicit confirmation.
+- A daily background cleanup enforces each guild's retention setting. Analytics is disabled by default and can be enabled per guild through `/modules`.
+- `/analytics health` provides a configuration health score based on key bot permissions and existing server-configuration warnings.
+- No external provider or AI service is contacted. See `docs/ANALYTICS.md`.
 
-**Exit criteria:** Analytics retention is configurable; external providers can be disabled cleanly; API access is authenticated, rate-limited and scoped; AI is off by default.
+**Remaining Stage 9 work**
+- Add optional external integration adapters only when a concrete provider/use case is selected.
+- Add optional AI provider interfaces, quotas and human-review flow only after a provider is explicitly configured.
+
+**Exit criteria for this slice:** Aggregates are guild-scoped; collection is opt-in; retention is configurable and automatically enforced; manual purge requires confirmation; tests cover retention bounds and health-score behaviour.
 
 ## 9. Testing and quality gates
 
@@ -490,7 +496,7 @@ This section records the complete expansion requested for VANTA. It is an implem
 |---|---|
 | Member profiles | Optional profile bio, favourite games, platform, achievements and selected display preferences with privacy controls. |
 | Achievements and badges | Server-scoped achievement definitions, unlock criteria and idempotent awards. |
-| Reputation | Member-to-member endorsements with cooldowns, abuse limits and opt-out/moderation controls. |
+| Reputation | Member-to-member endorsements with cooldowns, abuse limits and opt-out/moderation controls. Implemented: /reputation give, view, leaderboard and privacy; one endorsement per giver every 24 hours, the same giver/recipient pair every 30 days, server-scoped storage, private leaderboard opt-out and profile score display. |
 | Quests and challenges | Daily/weekly goals, seasonal progression and rewards with durable jobs and duplicate-reward protection. |
 
 ### 12.6 Optional AI
@@ -545,3 +551,159 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - `/confession setup` configures a private review queue and a separate public channel. `/confession submit` stores the submitter identity for authorised staff only; the public post contains no submitter identity and is published only after staff approval.
 - Application and confession records are persisted in the existing SQLite-backed store and scoped to their guild. Review actions are restricted to the configured staff role or Manage Server.
 - Remaining Stage 3 work: starboard, opt-in social feed, invite attribution, member milestones and community challenges; add full restart/recovery and privacy tests before closing the stage.
+
+
+## Stage 5 — Progression and personalisation (in progress)
+
+- Member profiles support editable bios, favourite games, platform, in-game usernames/player IDs, main rank, titles and public/private visibility.
+- Profile achievements unlock at configured level milestones and are shown on public profiles.
+- /quests provides daily and weekly challenges, tracks message/daily/work activity, and awards V-Coins once per completed quest through the economy ledger.
+- Reputation is available through /reputation give, view, leaderboard and privacy. Members can recognise one other member every 24 hours; the same giver/recipient pair is limited to once every 30 days. Reputation is server-scoped, private scores are excluded from public leaderboards, and profile cards show public reputation.
+- Implemented in this slice: seasonal progression with separate seasonal XP, Bronze/Silver/Gold V-Coins milestones, and staff-only reputation review/removal with an audit record. Additional achievements now cover message activity, gaming groups, quest claims, reputation received and seasonal XP, with `/achievements` showing progress.
+
+
+## Stage 6 — Gaming expansion (implemented in this slice)
+
+- LFG listings support platform, region, rank, tags and automatic expiry; listings publish in a configured channel with join/leave/close buttons and host DM notifications.
+- `/profile edit` includes gaming details: favourite game, platform, in-game username/player ID and main rank, alongside public/private profile controls.
+- `/teams` supports team creation, browsing, roster viewing, joining, leaving, owner-only member removal and owner-only disbanding. A member can belong to one active team per server.
+- `/tournament` supports 4/8/16-player registration, automatic single-elimination brackets, withdrawals before start, match reporting and opponent confirmation before a winner advances, plus host/staff cancellation.
+- Team, tournament and LFG data are persisted in the existing SQLite-backed state and scoped to each guild.
+
+## Stage 7 — Community events (implemented in this slice)
+
+- `/event create` publishes an event post with Discord timestamp formatting and RSVP/leave buttons.
+- Events support unlimited or capped attendance; once full, new RSVPs enter a waitlist and are promoted in order when a confirmed attendee leaves.
+- Event hosts and staff can cancel events. Members with Manage Events or Manage Server can record attendance for registered attendees.
+- Optional reminders are persisted and delivered by the background scheduler; scheduled events automatically transition to completed when their start time arrives.
+- Event records, RSVP lists, waitlists, reminders and attendance are persisted in the SQLite-backed app state and isolated by guild. No deployment is performed.
+
+
+## Expansion sequence 1 — Control-plane foundation (Stage 10, first slice)
+
+- Expanded the shared module settings schema with explicit defaults, setting types, validation bounds and paths.
+- Added `/vanta panel`, an ephemeral Discord-native module/settings picker with modals for boolean/integer settings and native channel/role pickers.
+- Added reset-to-default controls; reset and edits are saved through the existing audited settings service.
+- Added `/vanta setup` as a read-only guided checklist and `/vanta help` for contextual command guidance.
+- Channel configuration checks the selected channel and VANTA's View Channel/Send Messages permissions. Role configuration rejects managed/everyone roles and roles at or above VANTA's highest role.
+- Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
+
+Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.
+
+
+## Stage 11 — Community invite attribution
+
+- Added guild-scoped invite tracking with persisted inviter totals and idempotent member-join records.
+- Added `/invites setup`, `disable`, `sync`, `leaderboard` and `user`.
+- Seeded invite-use snapshots at startup and on explicit sync; member joins compare invite counters.
+- Attribution is recorded only when exactly one invite counter increased. Concurrent/ambiguous, vanity, missing or otherwise unobservable uses are recorded as unknown rather than incorrectly credited.
+- Requires the Guild Invites gateway intent and Manage Server for invite reads. Configured log channel permissions are validated.
+- Added helper and store persistence tests plus `docs/INVITE_TRACKING.md`.
+
+
+## Stage 14 — Portable configuration backups
+
+- Added `/vanta export` to download a versioned JSON backup of registered portable settings.
+- Added `/vanta import file:<attachment>` with strict schema validation, a read-only diff, administrator-bound confirmation and five-minute expiry.
+- Imports apply in one store save and append per-setting audit entries; cross-field XP bounds are checked before writing.
+- Discord channel/role IDs and all member, economy, moderation, automation-run and server-content data are excluded from the portable configuration format.
+- Added deterministic tests for backup contents, schema/version validation, unsafe values and cross-setting constraints.
+
+
+## Stage 15 — Complete the Discord-native control centre (first slice)
+
+- Replaced the read-only `/vanta setup` checklist with an interactive, progress-tracked wizard.
+- Added Discord-native channel and role pickers for welcome/log destinations, verification, autorole, suggestions, birthdays, application review, community staff, approved-member roles and confession review/publication.
+- Every selected value is validated through the shared settings service; text destinations require VANTA View Channel and Send Messages, and role selections must be assignable below VANTA's highest role.
+- Added missing shared-schema entries for threat-monitor alert categories and the verification/application/confession settings already consumed by the bot.
+- Expanded `/vanta diagnose` with SQLite quick-check integrity, setup completion and settings-schema coverage alongside gateway, module and basic permission checks.
+- Added unit tests for setup checklist behaviour and the expanded settings schema. See `docs/CONTROL_PLANE.md`.
+
+Remaining Stage 15 work: complete schemas for every configurable module, add durable scheduler health/next-run diagnostics, and expand the wizard with safe previews for optional module setup. No Wispbyte deployment is authorised.
+
+
+## Stage 16 — Staff safety and moderation records (first slice)
+
+- Added permission-aware private moderator note removal. Authors may remove their own notes; removing another staff member's note requires Manage Server.
+- Note removal is a soft delete with actor and timestamp metadata. Deleted notes disappear from normal staff views while the record remains available in the private store for accountability.
+- Expanded moderation case search with moderator and reason-text filters, plus bounded pagination. Results remain guild-scoped, ephemeral and newest-first.
+- Added pure helper tests for note authorization, soft-delete metadata and composable case filters.
+- Documented staff record privacy and operational guidance in `docs/STAFF_SAFETY.md`.
+
+Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail operational recovery/retention controls, and additional security alert triage. No deployment is authorised.
+
+
+## Stage 17 — Community engagement (first slice)
+
+- Added configurable member join-anniversary announcements through `/milestones setup`, `/milestones status` and `/milestones disable`.
+- Join dates and announced membership years are persisted in the SQLite-backed store, scoped by guild and member. Announcements are marked only after Discord confirms the post was sent, preventing duplicate announcements after restarts.
+- Member records are cleared when members leave; a new join resets anniversary claims. February 29 anniversaries are celebrated on February 28 in non-leap years.
+- Existing members are not backfilled automatically; tracking begins when the feature is enabled and members join/rejoin.
+- Added tests for guild isolation, duplicate prevention, rejoining and leap-day handling. See `docs/MEMBER_MILESTONES.md`.
+- Remaining Stage 17 work: social feed, richer starboard controls and community challenges. Invite attribution and application/confession review already exist in earlier slices.
+
+
+## Stage 17 — Community engagement (social feed slice)
+
+- Added a Discord-native social feed configured with `/social setup`, `/social disable` and member `/social post`.
+- Posts include a private report button. Reports are deduplicated per reporter/post and forwarded to the configured staff log channel; VANTA does not auto-punish based on reports.
+- Staff can remove posts with `/social remove`. Removal is recorded in persistent guild-scoped state.
+- Added tests for guild isolation, self-report rejection, duplicate reports and moderation removal. See `docs/SOCIAL_FEED.md`.
+
+
+## Stage 17 — Community engagement (starboard controls)
+
+- Added `/starboard exclude`, `/starboard include` and `/starboard status`.
+- Exclusions are guild-scoped; when a message becomes excluded, VANTA removes its existing starboard entry and stops tracking it.
+- Added tests for exclusion settings isolation and updates.
+
+
+## Stage 18 — Gaming expansion (team scrims slice)
+
+- Added scheduled team-versus-team scrims. Only active team captains can create or accept challenges.
+- Added open/scheduled/completed/cancelled lifecycle, BO1/BO3/BO5 formats and timezone-aware start times.
+- Match results require the reporting captain and confirmation from the opposing captain; unconfirmed reports never complete a scrim.
+- Teams are prevented from accepting multiple active scrims simultaneously. Data is guild-scoped and persistent.
+- Added tests for ownership, acceptance, opponent confirmation and guild isolation. See `docs/SCRIMS.md`.
+
+
+## Stage 19 — Server operations (custom command builder slice)
+
+- Added `/customcommand create/list/delete` and text-only `!name` execution.
+- Supports only `{user}`, `{username}`, `{server}`, `{channel}` and `{member_count}` placeholders.
+- Enforces 25 commands per guild, 1,800-character responses, Manage Server configuration permissions and suppressed mentions.
+- Arbitrary code execution, shell commands, role changes and eval are not supported. Added tests and `docs/CUSTOM_COMMANDS.md`.
+
+
+## Stage 20 — Progression and personalisation (player marketplace slice)
+
+- Added `/market create/browse/buy/cancel` for member-to-member item sales.
+- Listings escrow items immediately. Purchases transfer V-Coins and items in one persisted state write and create paired economy ledger entries.
+- Sellers can cancel and recover escrowed items; buyers cannot purchase their own listings and listings can only sell once.
+- Added tests for escrow, duplicate purchases, ownership checks and cancellation. See `docs/MARKETPLACE.md`.
+
+
+## Stage 21 — Automation engine (approved role action slice)
+
+- Expanded the allowlisted workflow actions with `assign_role`, restricted to the `member_join` trigger.
+- Role selection is explicit; @everyone, managed roles, roles at/above VANTA's highest role and missing Manage Roles permission are rejected at setup, approval and execution.
+- Workflows remain paused until a Manage Server administrator explicitly enables them. Execution is guild-scoped and recorded in the existing automation run history.
+- Added validation tests and operational documentation. No arbitrary code or shell execution is supported.
+
+
+## Stage 22 — Optional AI FAQ assistant (first slice)
+
+- Added an optional OpenAI Responses API provider adapter and Discord-native `/ai` commands for enable/disable, approved FAQ knowledge and ephemeral member questions.
+- AI module and per-guild assistant are disabled by default. API credentials/model are environment configuration only.
+- Only administrator-approved knowledge and the explicit member question are sent; private tickets, message history, profiles and moderation records are never included.
+- Enforced 20 requests per guild/day, 5 per member/day, 5,000-character knowledge, 500-character question and 350 output-token bounds.
+- Added provider, quota and privacy documentation/tests. No API key or provider secret was added to GitHub.
+
+
+## Stage 23 — Reliability and production readiness (database recovery slice)
+
+- Added `npm run db:verify` to validate SQLite integrity, foreign keys, required tables, migrations and the persisted application state.
+- Added `npm run db:restore -- <backup>` with source validation, a verified pre-restore safety backup, temporary-file verification and post-restore validation.
+- Hardened the backup script so it refuses to create a new backup from a missing database and verifies the full VANTA database structure.
+- Expanded `/serverhealth` with SQLite quick-check and latest local backup age.
+- Added `docs/PRODUCTION_READINESS.md` and restore/verification instructions. This is a release gate only; no production deployment was performed.

@@ -4,7 +4,7 @@ export const GROUPED_COMMAND_NAMES = new Set([
   'ticket-open-internal','ticket-close','ban','kick','warn','timeout','untimeout','clearwarnings','warnings','modlogs','purge',
   'serverinfo','serverhealth','autorole','setlogs','setwelcome','setsuggestions','setbirthdays','lock','unlock','slowmode',
   'automod','filterword','antinuke','massmention','announce','birthday','remind','suggest','poll','giveaway',
-  'rank','leaderboard','balance','daily','work','pay','shop','buy','inventory','pet',
+  'rank','leaderboard','balance','daily','work','pay','shop','buy','inventory','pet','history',
   'coinflip','dice','choose','rps','say','avatar','userinfo','embedbuilder','ping','botinfo'
 ]);
 const classes = {3:SlashCommandStringOption,4:SlashCommandIntegerOption,5:SlashCommandBooleanOption,6:SlashCommandUserOption,7:SlashCommandChannelOption,8:SlashCommandRoleOption,9:SlashCommandMentionableOption,10:SlashCommandNumberOption,11:SlashCommandAttachmentOption};

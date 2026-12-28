@@ -18,7 +18,8 @@ These commands require **Manage Server**. The `core` module is always enabled so
 | Server management | Configuration, channels, roles, onboarding and temporary voice |
 | Moderation | Warnings, cases, timeouts, kicks, bans and purge |
 | Security | Automod, word filters and raid alerts |
-| Community | Announcements, polls, suggestions, tickets, birthdays and giveaways |
+| Community | Announcements, polls, suggestions, tickets, birthdays, giveaways and RSVP events |
+| Gaming | LFG listings, gaming profiles, teams and tournaments |
 | Progression | XP, ranks and leaderboards |
 | Economy | Coins, daily/work rewards, transfers, shop, inventory and pets |
 | Fun | Mini-games and entertainment commands |

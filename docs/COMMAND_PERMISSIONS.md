@@ -60,3 +60,9 @@ VANTA's built-in Discord permission checks remain in force for sensitive operati
 - `/permissions reset` removes custom VANTA rules and restores the recommended defaults. It does not edit Discord channel overwrites.
 
 Server owners and administrators always bypass VANTA channel restrictions. Moderators also bypass channel restrictions, but they do not automatically gain administrator-only actions.
+
+## Community event permissions
+
+- Members can create events and RSVP using the published buttons. Event hosts can cancel their own events.
+- Members with **Manage Events** or **Manage Server** can cancel any event and use `/event attendance` to mark a registered attendee present or absent.
+- RSVP capacity and waitlist promotion are handled by the bot's persistent event store.

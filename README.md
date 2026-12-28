@@ -4,7 +4,7 @@ VANTA is a modular, all-in-one Discord community bot built with JavaScript, Disc
 
 ## Requirements
 
-- Node.js 22 or newer (Node.js 26 is supported).
+- Node.js 22.12.0 or newer (Node.js 26 is supported).
 - A Discord application and bot token from the Discord Developer Portal.
 - Persistent storage for the SQLite database when hosted.
 
@@ -27,19 +27,21 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/security automod`, `filterword`, `antinuke`, `massmention`, `threatmonitor`
 - `/community announce`, `birthday`, `remind`, `suggest`, `poll`, `giveaway`
 - `/levels rank`, `leaderboard`
-- `/economy balance`, `daily`, `work`, `pay`, `shop`, `buy`, `inventory`, `pet`
+- `/economy balance`, `daily`, `work`, `pay`, `shop`, `buy`, `inventory`, `pet`, `history`
+- `/reputation give`, `view`, `leaderboard`, `privacy`, plus staff-only `review` and `remove` moderation tools
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 
-Additional command roots include `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
+The Discord-native control centre includes `/vanta setup`, `/vanta panel`, `/vanta history`, `/vanta diagnose` and `/vanta help` for guided configuration, interactive settings and audited changes. See [Control Centre documentation](docs/CONTROL_PLANE.md).\n\nAdditional command roots include `/teams` (persistent rosters), `/tournament` (registration and confirmed brackets), `/achievements` (badge progress), `/quests` (daily and weekly goals with claimable V-Coins rewards), `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
 
 ## Main systems
 
 - **Moderation and security:** moderation actions and case history, automod filters, raid-protection and anti-nuke alerts, plus an alert-only threat monitor for role, webhook and bot changes.
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
-- **Community:** tickets, polls, suggestions, announcements, birthdays, reminders and giveaways.
-- **Gaming:** LFG sessions with create, list, join, leave and close actions.
-- **Progression and economy:** XP, leaderboards, V-Coins, daily rewards, work, payments, shop items, inventories and pets.
+- **Community:** tickets, polls, suggestions, announcements, birthdays, reminders, giveaways, applications, anonymous confessions and a configurable starboard.
+- **Gaming:** Advanced LFG listings with platform, region, rank, tags and automatic expiry; persistent teams; single-elimination tournaments with opponent-confirmed match results.
+- **Music:** `/music` searches and streams Audius tracks into Discord voice with a per-server queue, pause/resume, skip, shuffle and repeat. See [Music setup and provider notes](docs/MUSIC.md).
+- **Progression and economy:** XP, member profiles, earned level badges, reputation endorsements and leaderboards with privacy controls, configurable seasonal XP and milestone rewards, V-Coins with a transaction history, daily and weekly quests with claimable rewards, daily rewards, work, payments, shop items, inventories and pets.
 - **Permissions:** configure role-based command access, restrict commands by channel, choose preferred command channels, and control where public command responses may appear. Explicitly ephemeral responses remain private and can be used in any channel.
 - **Modules:** enable or disable supported feature modules per server. Disabling a module does not delete its stored data.
 
@@ -61,8 +63,15 @@ Useful commands:
 
 The SQLite adapter is designed for **one running bot process** using the database file. Keep the database on persistent storage, back it up before host rebuilds, and do not share one SQLite file between multiple bot instances. See [Database and Wispbyte setup](docs/DATABASE_AND_WISPBYTE.md).
 
-## Hosting and security
+- **Automation templates:** `/automation templates` browses eight ready-made workflows; `/automation use-template` creates a customised, paused workflow for welcome messages, rules, LFG, events, giveaways, staff applications, leaderboards and community prompts.\n\n## Hosting and security
 
 VANTA can run on a supported host such as Wispbyte; your PC does not need to stay on while it is hosted. Confirm that the host's storage persists across restarts and rebuilds before relying on it for production data.
 
 Keep credentials in your local `.env` file and never commit tokens, database files or backups. Do not grant Administrator to the bot by default; give it the permissions required by the features you actually use.
+
+
+### Automation engine\n\n- `/automation create` builds a paused workflow with a keyword, member-join or one-time scheduled trigger.\n- `/automation test` previews without running; `/automation enable` explicitly approves; `/automation disable` pauses.\n- `/automation list` and `/automation history` show server-scoped workflows and execution outcomes.\n- The first release only sends plain messages to one configured channel. It does not execute code, assign roles or perform moderation actions.\n- Workflows are limited to 25 per server, have a 15-second per-workflow cooldown and a 100-run-per-hour server quota.\n\n### Community events
+
+- `/event create` publishes an event with RSVP buttons, capacity limits, waitlists and an optional reminder.
+- `/event list` shows upcoming events. Hosts and staff can use `/event cancel`; staff can use `/event attendance` to record attendance.
+- `/profile edit` also supports an in-game username/player ID and main rank.

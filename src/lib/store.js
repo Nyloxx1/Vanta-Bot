@@ -535,8 +535,8 @@ export function getGuildSettings(guildId) {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },
     leveling: { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] },
     raidProtection: { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 },
-    antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true },
-    threatMonitor: { enabled: true, roleChanges: true, webhookChanges: true, botAdditions: true, alertOnly: true },
+    antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true, bypassRoleIds: [] },
+    threatMonitor: { enabled: true, roleChanges: true, webhookChanges: true, botAdditions: true, alertOnly: true, bypassRoleIds: [] },
     massMentionProtection: { enabled: false, maxMentions: 8, blockEveryone: true, blockHere: true },
     selfRoles: [], logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null,
     autoroleRoleId: null, birthdayChannelId: null, verificationChannelId: null,
@@ -558,6 +558,8 @@ export function getGuildSettings(guildId) {
     threatMonitor: { ...defaults.threatMonitor, ...(existing.threatMonitor ?? {}), alertOnly: true },
     massMentionProtection: { ...defaults.massMentionProtection, ...(existing.massMentionProtection ?? {}) },
   };
+  if (!Array.isArray(state.settings[guildId].antiNuke.bypassRoleIds)) state.settings[guildId].antiNuke.bypassRoleIds = [];
+  if (!Array.isArray(state.settings[guildId].threatMonitor.bypassRoleIds)) state.settings[guildId].threatMonitor.bypassRoleIds = [];
   if (!Array.isArray(state.settings[guildId].leveling.rewards)) state.settings[guildId].leveling.rewards = [];
   if (!Array.isArray(state.settings[guildId].tempVoiceChannelIds)) state.settings[guildId].tempVoiceChannelIds = [];
   if (!Array.isArray(state.settings[guildId].selfRoles)) state.settings[guildId].selfRoles = [];
@@ -573,8 +575,8 @@ export async function updateGuildSettings(guildId, patch) {
     automod: { ...current.automod, ...(patch.automod ?? {}) },
     leveling: { ...current.leveling, ...(patch.leveling ?? {}) },
     raidProtection: { ...current.raidProtection, ...(patch.raidProtection ?? {}) },
-    antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true },
-    threatMonitor: { ...current.threatMonitor, ...(patch.threatMonitor ?? {}), alertOnly: true },
+    antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true, bypassRoleIds: Array.isArray(patch.antiNuke?.bypassRoleIds) ? [...new Set(patch.antiNuke.bypassRoleIds)] : current.antiNuke.bypassRoleIds },
+    threatMonitor: { ...current.threatMonitor, ...(patch.threatMonitor ?? {}), alertOnly: true, bypassRoleIds: Array.isArray(patch.threatMonitor?.bypassRoleIds) ? [...new Set(patch.threatMonitor.bypassRoleIds)] : current.threatMonitor.bypassRoleIds },
     massMentionProtection: { ...current.massMentionProtection, ...(patch.massMentionProtection ?? {}) },
   };
   await saveStore();

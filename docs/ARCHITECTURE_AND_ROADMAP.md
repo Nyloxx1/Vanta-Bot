@@ -368,14 +368,18 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 
 ### Stage 9 — Analytics and advanced integrations
 
-**Deliverables**
-- Privacy-aware activity aggregates and server health scoring.
-- Retention controls and configurable data deletion.
-- External integration adapters and a documented, permission-scoped API only if a real use case requires it.
-- Optional AI provider module, quotas, human-review flow and fallback behaviour.
-- Operational status and diagnostics.
+**Implemented in this slice**
+- Opt-in, guild-scoped daily aggregates for non-bot member messages and member joins. Message content, channel IDs and member identities are not stored in analytics.
+- `/analytics overview` reports 7/30-day aggregates; `/analytics retention` configures 7–90 day retention (30-day default); `/analytics purge` deletes expired records after explicit confirmation.
+- A daily background cleanup enforces each guild's retention setting. Analytics is disabled by default and can be enabled per guild through `/modules`.
+- `/analytics health` provides a configuration health score based on key bot permissions and existing server-configuration warnings.
+- No external provider or AI service is contacted. See `docs/ANALYTICS.md`.
 
-**Exit criteria:** Analytics retention is configurable; external providers can be disabled cleanly; API access is authenticated, rate-limited and scoped; AI is off by default.
+**Remaining Stage 9 work**
+- Add optional external integration adapters only when a concrete provider/use case is selected.
+- Add optional AI provider interfaces, quotas and human-review flow only after a provider is explicitly configured.
+
+**Exit criteria for this slice:** Aggregates are guild-scoped; collection is opt-in; retention is configurable and automatically enforced; manual purge requires confirmation; tests cover retention bounds and health-score behaviour.
 
 ## 9. Testing and quality gates
 

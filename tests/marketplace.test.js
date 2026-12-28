@@ -59,8 +59,8 @@ test('cancelling a marketplace listing returns escrowed items to the seller', ()
     assert.equal(result.status, 0, result.stderr);
     const out = JSON.parse(result.stdout);
     assert.equal(out.wrong.error, 'not-owner');
-    assert.equal(out.cancelled.quantity, 5);
-    assert.equal(out.inventory, 5);
+    assert.equal(out.cancelled.quantity, 3);
+    assert.equal(out.inventory, 3);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

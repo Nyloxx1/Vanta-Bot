@@ -22,6 +22,6 @@ The automation module provides a Discord-native workflow builder. Workflows are 
 
 Only members with Manage Server (or the server owner) can create, enable or disable workflows. The configured channel must be a text channel where VANTA can view and send messages. Message mentions are suppressed. Each workflow has a 15-second cooldown; the server is limited to 25 workflows. Scheduled workflows run once and disable themselves after a successful send.
 
-## Operational notes
+## Ready-made templates\n\nUse `/automation templates` to browse eight built-in templates, then `/automation use-template` to select one, choose its destination channel and optionally customise the message or keyword. Scheduled templates also require a timezone-aware `run_at` value. Every template is created paused and still requires a dry run and explicit activation. See [Automation Templates](AUTOMATION_TEMPLATES.md) for the catalogue.\n\n## Operational notes
 
 The scheduler runs in the existing bot process and checks due workflows alongside other recurring jobs. Keep VANTA on one running instance while using its SQLite database. No website, external provider or hosting change is required.

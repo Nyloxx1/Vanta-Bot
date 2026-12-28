@@ -13,6 +13,7 @@ VANTA Music provides per-server voice playback from the Audius catalogue. It use
 - `/music shuffle` — shuffle upcoming tracks.
 - `/music repeat mode:<off|track|queue>`
 - `/music leave` — stop and disconnect.
+- `/music terms` — show Audius Terms of Use, API Terms and Privacy Policy.
 
 Members must be in a voice channel. VANTA needs **Connect** and **Speak** in that channel. The bot already requests the Guild Voice States gateway intent.
 
@@ -20,7 +21,7 @@ Members must be in a voice channel. VANTA needs **Connect** and **Speak** in tha
 
 Audius is the initial playback catalogue. The bot uses the official Audius API and only plays tracks returned as streamable by the API. It does not attempt to bypass creator API-streaming restrictions. Track streams are piped through FFmpeg into Discord voice in real time; VANTA does not save or locally host audio files.
 
-Spotify playlist importing is not included. Spotify links cannot be used as a source for rebroadcasting Spotify audio into Discord. VANTA Music is independent of Spotify.
+Spotify playlist importing is not included. Spotify links cannot be used as a source for rebroadcasting Spotify audio into Discord. VANTA Music is independent of Spotify. Use `/music terms` to view the [Audius Terms of Use](https://audius.co/documents/TermsOfUse.pdf), [Audius API Terms](https://redirect.audius.co/documents/ApiTerms.pdf) and [Audius Privacy Policy](https://audius.co/legal/privacy-policy).
 
 Audius read-only API requests work without credentials, but an Audius API key is recommended for higher request limits. Create one through the Audius developer portal and set:
 

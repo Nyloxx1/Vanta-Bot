@@ -673,3 +673,11 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Supports only `{user}`, `{username}`, `{server}`, `{channel}` and `{member_count}` placeholders.
 - Enforces 25 commands per guild, 1,800-character responses, Manage Server configuration permissions and suppressed mentions.
 - Arbitrary code execution, shell commands, role changes and eval are not supported. Added tests and `docs/CUSTOM_COMMANDS.md`.
+
+
+## Stage 20 — Progression and personalisation (player marketplace slice)
+
+- Added `/market create/browse/buy/cancel` for member-to-member item sales.
+- Listings escrow items immediately. Purchases transfer V-Coins and items in one persisted state write and create paired economy ledger entries.
+- Sellers can cancel and recover escrowed items; buyers cannot purchase their own listings and listings can only sell once.
+- Added tests for escrow, duplicate purchases, ownership checks and cancellation. See `docs/MARKETPLACE.md`.

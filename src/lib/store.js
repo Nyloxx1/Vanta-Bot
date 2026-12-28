@@ -657,7 +657,13 @@ export async function configureSeason(guildId, input) {
   await saveStore();
   return { ...saved };
 }
-export function getBestSeasonXp(guildId, userId) {\n  const prefix = guildId + ':';\n  const suffix = ':' + userId;\n  return Object.entries(state.seasonalXp).filter(([key]) => key.startsWith(prefix) && key.endsWith(suffix))\n    .reduce((best, [, value]) => Math.max(best, Number.isSafeInteger(value?.xp) ? value.xp : 0), 0);\n}\nexport function getSeasonXp(guildId, userId) {
+export function getBestSeasonXp(guildId, userId) {
+  const prefix = guildId + ':';
+  const suffix = ':' + userId;
+  return Object.entries(state.seasonalXp).filter(([key]) => key.startsWith(prefix) && key.endsWith(suffix))
+    .reduce((best, [, value]) => Math.max(best, Number.isSafeInteger(value?.xp) ? value.xp : 0), 0);
+}
+export function getSeasonXp(guildId, userId) {
   const season = getSeason(guildId);
   if (!season) return 0;
   return state.seasonalXp[guildId + ':' + season.id + ':' + userId]?.xp ?? 0;

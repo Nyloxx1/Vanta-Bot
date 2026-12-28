@@ -218,6 +218,7 @@ export async function recordMemberMilestoneJoin(guildId, userId, joinedAt) {
   const timestamp = new Date(joinedAt).toISOString();
   const existing = state.memberMilestones.find(item => item.guildId === guildId && item.userId === userId);
   if (existing) {
+    if (existing.joinedAt !== timestamp) existing.announcedYears = [];
     existing.joinedAt = timestamp;
     existing.announcedYears = Array.isArray(existing.announcedYears) ? existing.announcedYears : [];
     existing.updatedAt = new Date().toISOString();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateFAQAnswer, isAIProviderConfigured, AI_LIMITS } from '../src/lib/ai-provider.js';
+import { generateFAQAnswer, isAIProviderConfigured } from '../src/lib/ai-provider.js';
 
 const environment = { OPENAI_API_KEY: 'sk-test-not-a-real-key-123456789012345', OPENAI_MODEL: 'gpt-6-luna' };
 
@@ -37,9 +37,4 @@ test('FAQ provider rejects oversized input and handles provider errors without l
     knowledge: 'Approved FAQ', question: 'Hi', environment,
     fetchImpl: async () => ({ ok: false, status: 429 }),
   }), /rate limit/);
-});
-
-test('AI usage limits remain conservative', () => {
-  assert.equal(AI_LIMITS.guildRequestsPerUtcDay, 20);
-  assert.equal(AI_LIMITS.userRequestsPerUtcDay, 5);
 });

@@ -7,7 +7,7 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .addBooleanOption(o => o.setName('enabled').setDescription('Enable or disable detection'))
   .addIntegerOption(o => o.setName('threshold').setDescription('Destructive actions by one actor (2–10)').setMinValue(2).setMaxValue(10))
-  .addIntegerOption(o => o.setName('window').setDescription('Detection window in seconds (5–60)').setMinValue(5).setMaxValue(60));
+  .addIntegerOption(o => o.setName('window').setDescription('Detection window in seconds (5–60)').setMinValue(5).setMaxValue(60))\n  .addRoleOption(o => o.setName('bypass_role').setDescription('Role exempt from anti-nuke alerts'))\n  .addBooleanOption(o => o.setName('remove_bypass').setDescription('Remove the selected bypass role instead of adding it'));
 
 export async function execute(interaction) {
   if (!interaction.guild) return interaction.reply({ content: 'Anti-nuke settings are only available inside a server.', ephemeral: true });
@@ -18,7 +18,7 @@ export async function execute(interaction) {
   if (enabled === null && threshold === null && windowSeconds === null) {
     return interaction.reply({ content: 'Anti-nuke detection: **' + (current.enabled ? 'enabled' : 'disabled') + '**\nThreshold: **' + current.threshold + '** destructive actions in **' + current.windowSeconds + ' seconds**.\nMode: **alert-only** — VANTA never automatically bans, kicks, strips roles or locks the server.', ephemeral: true });
   }
-  const next = { ...current, enabled: enabled ?? current.enabled, threshold: threshold ?? current.threshold, windowSeconds: windowSeconds ?? current.windowSeconds, alertOnly: true };
+  if (bypassRole && (bypassRole.id === interaction.guildId || bypassRole.managed)) return interaction.reply({ content: 'Choose a normal, non-managed server role for the bypass.', ephemeral: true });\n  const bypassRoleIds = bypassRole ? (removeBypass ? current.bypassRoleIds.filter(id => id !== bypassRole.id) : [...new Set([...current.bypassRoleIds, bypassRole.id])]) : current.bypassRoleIds;\n  const next = { ...current, enabled: enabled ?? current.enabled, threshold: threshold ?? current.threshold, windowSeconds: windowSeconds ?? current.windowSeconds, bypassRoleIds, alertOnly: true };
   await updateGuildSettings(interaction.guildId, { antiNuke: next });
-  return interaction.reply({ content: 'Anti-nuke settings saved. Detection is **' + (next.enabled ? 'enabled' : 'disabled') + '**; threshold: **' + next.threshold + '** actions / **' + next.windowSeconds + ' seconds**. Alert-only mode cannot be disabled.', ephemeral: true });
+  return interaction.reply({ content: 'Anti-nuke settings saved. Detection is **' + (next.enabled ? 'enabled' : 'disabled') + '**; threshold: **' + next.threshold + '** actions / **' + next.windowSeconds + ' seconds**. Bypass roles: **' + (next.bypassRoleIds.length ? next.bypassRoleIds.map(id => '<@&' + id + '>').join(', ') : 'none') + '**. Alert-only mode cannot be disabled.', ephemeral: true });
 }

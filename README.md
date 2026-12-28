@@ -40,7 +40,7 @@ Additional command roots include `/quests` (daily and weekly goals with claimabl
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
 - **Community:** tickets, polls, suggestions, announcements, birthdays, reminders, giveaways, applications, anonymous confessions and a configurable starboard.
 - **Gaming:** LFG sessions with create, list, join, leave and close actions.
-- **Progression and economy:** XP, member profiles, earned level badges, reputation endorsements and leaderboards with privacy controls, V-Coins with a transaction history, daily and weekly quests with claimable rewards, daily rewards, work, payments, shop items, inventories and pets.
+- **Progression and economy:** XP, member profiles, earned level badges, reputation endorsements and leaderboards with privacy controls, configurable seasonal XP and milestone rewards, V-Coins with a transaction history, daily and weekly quests with claimable rewards, daily rewards, work, payments, shop items, inventories and pets.
 - **Permissions:** configure role-based command access, restrict commands by channel, choose preferred command channels, and control where public command responses may appear. Explicitly ephemeral responses remain private and can be used in any channel.
 - **Modules:** enable or disable supported feature modules per server. Disabling a module does not delete its stored data.
 

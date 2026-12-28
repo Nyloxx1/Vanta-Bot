@@ -13,7 +13,8 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('stop').setDescription('Stop playback and clear the queue.'))
   .addSubcommand(s => s.setName('shuffle').setDescription('Shuffle the upcoming queue.'))
   .addSubcommand(s => s.setName('repeat').setDescription('Set the repeat mode.').addStringOption(o => o.setName('mode').setDescription('Repeat mode').setRequired(true).addChoices({ name: 'Off', value: 'off' }, { name: 'Current track', value: 'track' }, { name: 'Queue', value: 'queue' })))
-  .addSubcommand(s => s.setName('leave').setDescription('Stop playback and leave the voice channel.'));
+  .addSubcommand(s => s.setName('leave').setDescription('Stop playback and leave the voice channel.'))
+  .addSubcommand(s => s.setName('terms').setDescription('View Audius content and privacy terms.'));
 
 function trackLine(track, index) { return '**' + (index + 1) + '.** ' + track.title + ' — ' + track.artist + ' (' + formatDuration(track.duration) + ')'; }
 
@@ -29,6 +30,7 @@ export async function autocomplete(interaction) {
 export async function execute(interaction) {
   if (!interaction.guild) return interaction.reply({ content: 'Music commands only work inside a server.', ephemeral: true });
   const sub = interaction.options.getSubcommand();
+  if (sub === 'terms') return interaction.reply({ content: 'VANTA Music uses the Audius API and catalogue. By using it, please review the [Audius Terms of Use](https://audius.co/documents/TermsOfUse.pdf), [Audius API Terms](https://redirect.audius.co/documents/ApiTerms.pdf) and [Audius Privacy Policy](https://audius.co/legal/privacy-policy).', ephemeral: true });
   if (sub === 'play') {
     await interaction.deferReply();
     try {

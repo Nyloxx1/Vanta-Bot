@@ -10,7 +10,8 @@ const ffmpegBinary = process.env.FFMPEG_PATH || ffmpegStatic;
 function apiHeaders() { return process.env.AUDIOUS_API_KEY ? { 'x-api-key': process.env.AUDIOUS_API_KEY } : {}; }
 
 async function requestAudius(path) {
-  const response = await fetch(new URL(path.replace(/^\\/+/, ''), API_BASE), { headers: apiHeaders(), signal: AbortSignal.timeout(12_000), redirect: 'follow' });
+  const requestUrl = new URL(path.startsWith('/') ? path.slice(1) : path, API_BASE);
+  const response = await fetch(requestUrl, { headers: apiHeaders(), signal: AbortSignal.timeout(12_000), redirect: 'follow' });
   if (!response.ok) {
     if (response.status === 404) throw new Error('That Audius track or link could not be found.');
     if (response.status === 429) throw new Error('Audius is rate-limiting requests. Please try again shortly.');

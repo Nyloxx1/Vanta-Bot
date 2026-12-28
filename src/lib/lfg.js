@@ -4,7 +4,7 @@ export function validateLfgPost(game, title, slots) {
     && Number.isInteger(slots) && slots >= 2 && slots <= 20;
 }
 export function canJoinLfgPost(post, userId) {
-  return Boolean(post && post.status === 'open' && !post.players.includes(userId) && post.players.length < post.slots);
+  return Boolean(post && post.status === 'open' && !isLfgExpired(post) && !post.players.includes(userId) && post.players.length < post.slots);
 }
 
 export function isLfgExpired(post, now = Date.now()) {

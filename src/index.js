@@ -108,6 +108,16 @@ client.once(Events.ClientReady, (readyClient) => {
   logger.info('VANTA is online', { tag: readyClient.user.tag, guilds: readyClient.guilds.cache.size, commands: client.commands.size });
 });
 
+client.once(Events.ClientReady, async (readyClient) => {
+  for (const guild of readyClient.guilds.cache.values()) {
+    if (!getInviteTrackingSettings(guild.id).enabled) continue;
+    const bot = guild.members.me ?? await guild.members.fetchMe().catch(() => null);
+    if (!bot?.permissions.has('ManageGuild')) continue;
+    const invites = await guild.invites.fetch().catch(() => null);
+    if (invites) client.inviteCache.set(guild.id, normalizeInviteSnapshot(invites));
+  }
+});
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
@@ -344,6 +354,38 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  const inviteSettings = getInviteTrackingSettings(member.guild.id);
+  if (inviteSettings.enabled) {
+    let attribution = { status: 'unknown', invite: null };
+    try {
+      const invites = await member.guild.invites.fetch();
+      const currentSnapshot = normalizeInviteSnapshot(invites);
+      const previousSnapshot = client.inviteCache.get(member.guild.id);
+      if (previousSnapshot) attribution = detectUsedInvite(previousSnapshot, currentSnapshot);
+      client.inviteCache.set(member.guild.id, currentSnapshot);
+    } catch (error) {
+      logger.warn('Could not inspect invite usage for joining member', { guildId: member.guild.id, userId: member.id, error: error.message });
+    }
+    const result = await recordInviteJoin({
+      guildId: member.guild.id,
+      memberId: member.id,
+      inviterId: attribution.status === 'matched' ? attribution.invite?.inviterId : null,
+      code: attribution.status === 'matched' ? attribution.invite?.code : null,
+      ambiguous: attribution.status === 'ambiguous',
+    });
+    if (!result.duplicate) {
+      const channel = inviteSettings.logChannelId ? await member.guild.channels.fetch(inviteSettings.logChannelId).catch(() => null) : null;
+      if (channel?.isTextBased()) {
+        const detail = result.attribution.inviterId
+          ? 'Invited by <@' + result.attribution.inviterId + '> (code ' + result.attribution.code + ').'
+          : attribution.status === 'ambiguous'
+            ? 'Invite could not be attributed because multiple invite counters changed.'
+            : 'Invite could not be confidently attributed; no inviter was credited.';
+        await channel.send({ content: '📨 **Invite tracking**\nMember: <@' + member.id + '>\n' + detail, allowedMentions: { parse: [] } })
+          .catch(error => logger.warn('Could not send invite attribution log', { guildId: member.guild.id, error: error.message }));
+      }
+    }
+  }
   if (isModuleEnabled(member.guild.id, 'analytics')) recordGuildActivity(member.guild.id, 'join');
   const settings = getGuildSettings(member.guild.id);
   const raid = settings.raidProtection || { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 };

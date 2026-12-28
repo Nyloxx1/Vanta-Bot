@@ -589,3 +589,11 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
 
 Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.
+
+
+## Stage 13 — Safe server snapshot restore preview
+
+- Added `/snapshot preview` to compare a saved snapshot with current roles, channels, categories and permission overwrites.
+- Preview identifies missing/changed saved objects and additional current objects that would be preserved; it rejects cross-guild snapshots.
+- This is a read-only preflight and does not modify or delete Discord objects. Applying a restore remains a separate future workflow requiring explicit confirmation, permission/hierarchy checks and rollback.
+- Added tests for missing, changed and extra objects.

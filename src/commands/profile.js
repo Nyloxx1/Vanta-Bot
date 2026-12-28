@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { getMemberProfile, updateMemberProfile, getXp } from '../lib/store.js';
 import { getProfileAchievements } from '../lib/profile-achievements.js';
+import { getReputation } from '../lib/store.js';
 
 export const data = new SlashCommandBuilder()
   .setName('profile')
@@ -22,7 +23,7 @@ function safeText(value) {
   return String(value || '').replace(/@/g, '@\u200b').trim();
 }
 
-function buildProfileEmbed(user, profile, xp) {
+function buildProfileEmbed(user, profile, xp, reputation) {
   const badges = getProfileAchievements(xp.level);
   const embed = new EmbedBuilder()
     .setColor(0x8b5cf6)
@@ -33,6 +34,7 @@ function buildProfileEmbed(user, profile, xp) {
     .addFields(
       { name: 'Level', value: String(xp.level), inline: true },
       { name: 'Total XP', value: xp.xp.toLocaleString(), inline: true },
+      { name: 'Reputation', value: '⭐ ' + reputation.toLocaleString(), inline: true },
       { name: 'Favourite game', value: safeText(profile.favoriteGame) || 'Not set', inline: true },
       { name: 'Platform', value: safeText(profile.platform) || 'Not set', inline: true },
       { name: 'Achievements', value: badges.length ? badges.map(item => item.emoji + ' **' + item.name + '**').join('\n') : 'No badges earned yet.', inline: false },
@@ -80,7 +82,8 @@ export async function execute(interaction) {
     return interaction.reply({ content: '🔒 That member has set their profile to private.', ephemeral: true });
   }
   const xp = getXp(interaction.guildId, target.id);
-  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
+  const reputation = getReputation(interaction.guildId, target.id);
+  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp, reputation)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
 }
 
 export async function handleModalSubmit(interaction) {

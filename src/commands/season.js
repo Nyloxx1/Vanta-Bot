@@ -1,21 +1,27 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
 import { getSeason, configureSeason, getSeasonXp, getSeasonLeaderboard, claimSeasonRewards } from '../lib/store.js';
 import { SEASON_REWARD_TIERS, isSeasonActive } from '../lib/season-system.js';
+import { durationToMs, DURATION_UNIT_CHOICES } from '../lib/time-input.js';
 export const data = new SlashCommandBuilder().setName('season').setDescription('View and manage seasonal progression.')
   .addSubcommand(s => s.setName('view').setDescription('View the current season and your progress.'))
   .addSubcommand(s => s.setName('leaderboard').setDescription('View the seasonal XP leaderboard.'))
   .addSubcommand(s => s.setName('rewards').setDescription('Claim seasonal milestone rewards.'))
   .addSubcommand(s => s.setName('setup').setDescription('Configure a season (Manage Server).')
     .addStringOption(o => o.setName('name').setDescription('Season name').setRequired(true).setMaxLength(40))
-    .addStringOption(o => o.setName('starts').setDescription('Start date and time in ISO format').setRequired(true))
-    .addStringOption(o => o.setName('ends').setDescription('End date and time in ISO format').setRequired(true)));
+    .addIntegerOption(o => o.setName('starts_in').setDescription('How long from now the season begins').setRequired(true).setMinValue(1).setMaxValue(525600))
+    .addStringOption(o => o.setName('starts_unit').setDescription('Time unit until the season begins').setRequired(true).addChoices(...DURATION_UNIT_CHOICES))
+    .addIntegerOption(o => o.setName('duration').setDescription('How long the season lasts').setRequired(true).setMinValue(1).setMaxValue(525600))
+    .addStringOption(o => o.setName('duration_unit').setDescription('Time unit for the season duration').setRequired(true).addChoices(...DURATION_UNIT_CHOICES)));
 export async function execute(i) {
   const action = i.options.getSubcommand();
   const season = getSeason(i.guildId);
   if (action === 'setup') {
     if (!i.memberPermissions?.has('ManageGuild')) return i.reply({ content: 'You need Manage Server to configure seasons.', ephemeral: true });
-    const startsAt = Date.parse(i.options.getString('starts')), endsAt = Date.parse(i.options.getString('ends'));
-    if (!Number.isSafeInteger(startsAt) || !Number.isSafeInteger(endsAt) || startsAt >= endsAt) return i.reply({ content: 'Enter valid ISO dates. The end date must be after the start date.', ephemeral: true });
+    const startsInMs = durationToMs(i.options.getInteger('starts_in', true), i.options.getString('starts_unit', true), 365);
+    const durationMs = durationToMs(i.options.getInteger('duration', true), i.options.getString('duration_unit', true), 365);
+    if (!startsInMs || !durationMs) return i.reply({ content: 'Choose valid start and duration values, each up to 365 days.', ephemeral: true });
+    const startsAt = Date.now() + startsInMs;
+    const endsAt = startsAt + durationMs;
     const saved = await configureSeason(i.guildId, { name: i.options.getString('name'), startsAt, endsAt });
     return i.reply({ content: '✅ Season **' + saved.name + '** saved. Seasonal XP will be tracked during its dates.', ephemeral: true });
   }

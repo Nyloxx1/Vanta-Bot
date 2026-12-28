@@ -8,6 +8,7 @@ import {
 } from '../lib/store.js';
 import { buildAutomationPreview } from '../lib/automation-system.js';
 import { AUTOMATION_TEMPLATES, getAutomationTemplate, buildTemplateWorkflow } from '../lib/automation-templates.js';
+import { durationToMs, DURATION_UNIT_CHOICES } from '../lib/time-input.js';
 
 const templateChoices = AUTOMATION_TEMPLATES.map(({ id, name }) => ({ name, value: id }));
 
@@ -20,7 +21,8 @@ export const data = new SlashCommandBuilder()
     .addChannelOption(o => o.setName('channel').setDescription('Channel where VANTA sends the message').setRequired(true))
     .addStringOption(o => o.setName('message').setDescription('Optional custom message; leave blank to use the template').setMaxLength(1800))
     .addStringOption(o => o.setName('keyword').setDescription('Optional keyword override for keyword templates').setMaxLength(80))
-    .addStringOption(o => o.setName('run_at').setDescription('Required for scheduled templates; ISO date with timezone').setMaxLength(40)))
+    .addIntegerOption(o => o.setName('run_in').setDescription('How long until the scheduled workflow runs (max 365 days)').setMinValue(1).setMaxValue(525600))
+    .addStringOption(o => o.setName('run_unit').setDescription('Time unit for run_in').addChoices(...DURATION_UNIT_CHOICES)))
   .addSubcommand(s => s.setName('create').setDescription('Create a disabled automation workflow.')
     .addStringOption(o => o.setName('trigger').setDescription('What starts the workflow').setRequired(true)
       .addChoices({ name: 'Keyword in a message', value: 'keyword' }, { name: 'Member joins', value: 'member_join' }, { name: 'One-time scheduled', value: 'scheduled' }))
@@ -29,7 +31,8 @@ export const data = new SlashCommandBuilder()
     .addStringOption(o => o.setName('message').setDescription('Required for send_message actions (no mass mentions)').setMaxLength(1800))
     .addRoleOption(o => o.setName('role').setDescription('Required for assign_role actions'))
     .addStringOption(o => o.setName('keyword').setDescription('Required for the keyword trigger').setMaxLength(80))
-    .addStringOption(o => o.setName('run_at').setDescription('Required for scheduled trigger; ISO date with timezone').setMaxLength(40)))
+    .addIntegerOption(o => o.setName('run_in').setDescription('How long until the scheduled workflow runs (max 365 days)').setMinValue(1).setMaxValue(525600))
+    .addStringOption(o => o.setName('run_unit').setDescription('Time unit for run_in').addChoices(...DURATION_UNIT_CHOICES)))
   .addSubcommand(s => s.setName('list').setDescription('List this server’s automation workflows.'))
   .addSubcommand(s => s.setName('test').setDescription('Preview a workflow without running its action.')
     .addStringOption(o => o.setName('id').setDescription('Workflow ID').setRequired(true).setMaxLength(20)))
@@ -45,9 +48,9 @@ function canManage(interaction) {
     || interaction.guild?.ownerId === interaction.user.id;
 }
 
-function parseScheduledTime(input) {
-  const hasTimezone = /(?:Z|[+-]\\d{2}:\\d{2})$/i.test(input);
-  return hasTimezone ? Date.parse(input) : null;
+function parseScheduledTime(amount, unit) {
+  const durationMs = durationToMs(amount, unit, 365);
+  return durationMs ? Date.now() + durationMs : null;
 }
 
 async function createFromTemplate(interaction) {
@@ -56,16 +59,17 @@ async function createFromTemplate(interaction) {
   const channel = interaction.options.getChannel('channel');
   const message = interaction.options.getString('message')?.trim() || '';
   const keyword = interaction.options.getString('keyword')?.trim() || '';
-  const runAtInput = interaction.options.getString('run_at')?.trim() || '';
-  const runAt = template?.triggerType === 'scheduled' ? parseScheduledTime(runAtInput) : null;
+  const runIn = interaction.options.getInteger('run_in');
+  const runUnit = interaction.options.getString('run_unit');
+  const runAt = template?.triggerType === 'scheduled' ? parseScheduledTime(runIn, runUnit) : null;
   if (!channel?.isTextBased() || !channel.permissionsFor(interaction.guild.members.me)?.has(['ViewChannel', 'SendMessages'])) {
     return interaction.reply({ content: 'Choose a text channel where VANTA has View Channel and Send Messages.', ephemeral: true });
   }
   if (template?.triggerType === 'scheduled' && !Number.isFinite(runAt)) {
-    return interaction.reply({ content: 'This template needs run_at as a future ISO date with an explicit timezone, for example 2027-01-02T18:00:00+08:00.', ephemeral: true });
+    return interaction.reply({ content: 'This scheduled template needs a valid run_in amount and run_unit (minutes, hours or days), up to 365 days from now.', ephemeral: true });
   }
-  if (template?.triggerType !== 'scheduled' && runAtInput) {
-    return interaction.reply({ content: 'Only scheduled templates use run_at. Remove that option and try again.', ephemeral: true });
+  if (template?.triggerType !== 'scheduled' && (runIn !== null || runUnit !== null)) {
+    return interaction.reply({ content: 'Only scheduled templates use run_in and run_unit. Remove those options and try again.', ephemeral: true });
   }
   if (template?.triggerType !== 'keyword' && keyword) {
     return interaction.reply({ content: 'Only keyword templates use the keyword option.', ephemeral: true });
@@ -121,11 +125,12 @@ export async function execute(interaction) {
     const message = interaction.options.getString('message')?.trim() || '';
     const role = interaction.options.getRole('role');
     const keyword = interaction.options.getString('keyword')?.trim() || '';
-    const runAtInput = interaction.options.getString('run_at')?.trim() || '';
-    const runAt = triggerType === 'scheduled' ? parseScheduledTime(runAtInput) : null;
+    const runIn = interaction.options.getInteger('run_in');
+    const runUnit = interaction.options.getString('run_unit');
+    const runAt = triggerType === 'scheduled' ? parseScheduledTime(runIn, runUnit) : null;
     if (triggerType === 'keyword' && !keyword) return interaction.reply({ content: 'The keyword trigger requires the keyword option.', ephemeral: true });
-    if (triggerType === 'scheduled' && !Number.isFinite(runAt)) return interaction.reply({ content: 'The scheduled trigger requires run_at as a future ISO date with an explicit timezone.', ephemeral: true });
-    if (triggerType !== 'scheduled' && runAtInput) return interaction.reply({ content: 'Only scheduled workflows use run_at.', ephemeral: true });
+    if (triggerType === 'scheduled' && !Number.isFinite(runAt)) return interaction.reply({ content: 'The scheduled trigger requires a valid run_in amount and run_unit (minutes, hours or days), up to 365 days from now.', ephemeral: true });
+    if (triggerType !== 'scheduled' && (runIn !== null || runUnit !== null)) return interaction.reply({ content: 'Only scheduled workflows use run_in and run_unit.', ephemeral: true });
     let channelId = null, roleId = null;
     if (actionType === 'send_message') {
       if (!channel?.isTextBased() || !channel.permissionsFor(interaction.guild.members.me)?.has(['ViewChannel', 'SendMessages'])) return interaction.reply({ content: 'Choose a text channel where VANTA has View Channel and Send Messages.', ephemeral: true });

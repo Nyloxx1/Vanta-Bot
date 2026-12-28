@@ -183,10 +183,6 @@ export function setMusicRepeat(guildId, mode) {
   if (!session || !['off', 'track', 'queue'].includes(mode)) return false;
   session.repeat = mode; return true;
 }
-export function setMusicVolume(guildId, volume) {
-  const session = sessions.get(guildId);
-  return false;
-}
 export function leaveMusicVoice(guildId) {
   const session = sessions.get(guildId);
   if (!session) return false;

@@ -18,9 +18,9 @@ import { softDeleteModeratorNote } from './moderation-records.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], customCommands: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], scrims: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], customCommands: [], marketplaceListings: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], scrims: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'marketplaceListings', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -31,7 +31,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'marketplaceListings', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -211,6 +211,72 @@ export async function saveStarboardEntry(entry) {
   else state.starboardEntries.push({ ...entry, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   await saveStore();
   return getStarboardEntry(entry.guildId, entry.sourceMessageId);
+}
+
+export async function createMarketplaceListing({ guildId, sellerId, itemId, quantity, price }) {
+  if (!guildId || !sellerId || typeof itemId !== 'string' || !/^[a-z0-9_-]{2,40}$/.test(itemId)
+    || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100
+    || !Number.isSafeInteger(price) || price < 1 || price > 1000000) {
+    throw new Error('Marketplace listing details are invalid.');
+  }
+  const seller = account(guildId, sellerId);
+  const owned = Number(seller.inventory[itemId]) || 0;
+  if (owned < quantity) return { error: 'insufficient-items', owned };
+  seller.inventory[itemId] = owned - quantity;
+  if (seller.inventory[itemId] === 0) delete seller.inventory[itemId];
+  const listing = {
+    id: 'MKT-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+    guildId, sellerId, itemId, quantity, price,
+    status: 'active', createdAt: new Date().toISOString(),
+    buyerId: null, soldAt: null, cancelledAt: null,
+  };
+  state.marketplaceListings.push(listing);
+  await saveStore();
+  return { listing: { ...listing } };
+}
+
+export function getMarketplaceListings(guildId, limit = 20) {
+  const safeLimit = Math.max(1, Math.min(50, Number.isInteger(limit) ? limit : 20));
+  return state.marketplaceListings.filter(item => item.guildId === guildId && item.status === 'active')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, safeLimit).map(item => ({ ...item }));
+}
+
+export function getMarketplaceListing(guildId, listingId) {
+  const item = state.marketplaceListings.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(listingId).toLowerCase());
+  return item ? { ...item } : null;
+}
+
+export async function buyMarketplaceListing(guildId, listingId, buyerId) {
+  const listing = state.marketplaceListings.find(item => item.guildId === guildId && item.id.toLowerCase() === String(listingId).toLowerCase());
+  if (!listing || listing.status !== 'active') return { error: 'not-available' };
+  if (listing.sellerId === buyerId) return { error: 'own-listing' };
+  const buyer = account(guildId, buyerId), seller = account(guildId, listing.sellerId);
+  if (buyer.coins < listing.price) return { error: 'insufficient-funds' };
+  const sellerBalance = seller.coins + listing.price;
+  const buyerQuantity = (Number(buyer.inventory[listing.itemId]) || 0) + listing.quantity;
+  if (!Number.isSafeInteger(sellerBalance) || !Number.isSafeInteger(buyerQuantity)) return { error: 'limit-reached' };
+  buyer.coins -= listing.price;
+  seller.coins = sellerBalance;
+  buyer.inventory[listing.itemId] = buyerQuantity;
+  listing.status = 'sold'; listing.buyerId = buyerId; listing.soldAt = new Date().toISOString();
+  const transactionId = crypto.randomUUID();
+  recordEconomyTransaction({ guildId, userId: buyerId, type: 'purchase', amount: listing.price, balance: buyer.coins, counterpartyId: listing.sellerId, transactionId, description: 'Marketplace purchase ' + listing.itemId });
+  recordEconomyTransaction({ guildId, userId: listing.sellerId, type: 'credit', amount: listing.price, balance: seller.coins, counterpartyId: buyerId, transactionId, description: 'Marketplace sale ' + listing.itemId });
+  await saveStore();
+  return { listing: { ...listing }, buyerBalance: buyer.coins, sellerBalance: seller.coins, quantity: buyer.inventory[listing.itemId] };
+}
+
+export async function cancelMarketplaceListing(guildId, listingId, actorId) {
+  const listing = state.marketplaceListings.find(item => item.guildId === guildId && item.id.toLowerCase() === String(listingId).toLowerCase());
+  if (!listing || listing.status !== 'active') return { error: 'not-available' };
+  if (listing.sellerId !== actorId) return { error: 'not-owner' };
+  const seller = account(guildId, actorId);
+  const nextQuantity = (Number(seller.inventory[listing.itemId]) || 0) + listing.quantity;
+  if (!Number.isSafeInteger(nextQuantity)) return { error: 'limit-reached' };
+  seller.inventory[listing.itemId] = nextQuantity;
+  listing.status = 'cancelled'; listing.cancelledAt = new Date().toISOString();
+  await saveStore();
+  return { listing: { ...listing }, quantity: nextQuantity };
 }
 
 export async function createCustomCommand({ guildId, name, response, createdBy }) {

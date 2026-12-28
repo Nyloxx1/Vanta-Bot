@@ -6,7 +6,7 @@ import {
   TextInputStyle,
   ActionRowBuilder,
 } from 'discord.js';
-import { getMemberProfile, updateMemberProfile, getXp, getReputation } from '../lib/store.js';
+import { getMemberProfile, updateMemberProfile, getXp, getReputation, getReputationPrivacy } from '../lib/store.js';
 import { getProfileAchievements } from '../lib/profile-achievements.js';
 
 export const data = new SlashCommandBuilder()
@@ -33,7 +33,7 @@ function buildProfileEmbed(user, profile, xp, reputation) {
     .addFields(
       { name: 'Level', value: String(xp.level), inline: true },
       { name: 'Total XP', value: xp.xp.toLocaleString(), inline: true },
-      { name: 'Reputation', value: '⭐ ' + reputation.toLocaleString(), inline: true },
+      { name: 'Reputation', value: reputation === null ? '🔒 Private' : '⭐ ' + reputation.toLocaleString(), inline: true },
       { name: 'Favourite game', value: safeText(profile.favoriteGame) || 'Not set', inline: true },
       { name: 'Platform', value: safeText(profile.platform) || 'Not set', inline: true },
       { name: 'Achievements', value: badges.length ? badges.map(item => item.emoji + ' **' + item.name + '**').join('\n') : 'No badges earned yet.', inline: false },
@@ -81,7 +81,7 @@ export async function execute(interaction) {
     return interaction.reply({ content: '🔒 That member has set their profile to private.', ephemeral: true });
   }
   const xp = getXp(interaction.guildId, target.id);
-  const reputation = getReputation(interaction.guildId, target.id);
+  const reputation = getReputationPrivacy(interaction.guildId, target.id) === 'private' && target.id !== interaction.user.id ? null : getReputation(interaction.guildId, target.id);
   return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp, reputation)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
 }
 

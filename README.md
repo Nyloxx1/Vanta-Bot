@@ -62,13 +62,7 @@ Useful commands:
 
 The SQLite adapter is designed for **one running bot process** using the database file. Keep the database on persistent storage, back it up before host rebuilds, and do not share one SQLite file between multiple bot instances. See [Database and Wispbyte setup](docs/DATABASE_AND_WISPBYTE.md).
 
-### Invite tracking
-
-- `/invites setup` enables attribution and chooses a log channel; `/invites leaderboard` and `/invites user` show attributed joins.
-- `/invites sync` refreshes the invite-use baseline; `/invites disable` stops new tracking while preserving history.
-- Requires Manage Server for invite reads and the Guild Invites intent. Ambiguous joins are recorded as unknown instead of guessing. See [Invite Tracking](docs/INVITE_TRACKING.md).
-
-## Hosting and security
+- **Automation templates:** `/automation templates` browses eight ready-made workflows; `/automation use-template` creates a customised, paused workflow for welcome messages, rules, LFG, events, giveaways, staff applications, leaderboards and community prompts.\n\n## Hosting and security
 
 VANTA can run on a supported host such as Wispbyte; your PC does not need to stay on while it is hosted. Confirm that the host's storage persists across restarts and rebuilds before relying on it for production data.
 

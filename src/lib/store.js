@@ -398,9 +398,10 @@ export function getAccount(guildId, userId) {
 
 export async function changeCoins(guildId, userId, amount) {
   const current = account(guildId, userId);
-  if (!Number.isSafeInteger(amount) || current.coins + amount < 0) throw new Error('Insufficient funds or invalid amount.');
-  current.coins += amount;
-  recordEconomyTransaction({ guildId, userId, type: amount >= 0 ? 'credit' : 'debit', amount: Math.abs(amount), balance: current.coins, description: 'Balance adjustment' });
+  const nextBalance = current.coins + amount;
+  if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(nextBalance) || nextBalance < 0) throw new Error('Insufficient funds or invalid amount.');
+  current.coins = nextBalance;
+  if (amount !== 0) recordEconomyTransaction({ guildId, userId, type: amount > 0 ? 'credit' : 'debit', amount: Math.abs(amount), balance: current.coins, description: 'Balance adjustment' });
   await saveStore();
   return current.coins;
 }
@@ -413,15 +414,17 @@ export async function claimTimedReward(guildId, userId, field, cooldownMs, amoun
   const now = Date.now();
   const remaining = cooldownMs - (now - (current[field] || 0));
   if (remaining > 0) return { claimed: false, remaining };
+  const nextBalance = current.coins + amount;
+  if (!Number.isSafeInteger(nextBalance)) throw new Error('Wallet balance limit reached.');
   current[field] = now;
-  current.coins += amount;
+  current.coins = nextBalance;
   recordEconomyTransaction({ guildId, userId, type: field === 'lastDaily' ? 'daily' : 'work', amount, balance: current.coins, description: field === 'lastDaily' ? 'Daily reward' : 'Work reward' });
   await saveStore();
   return { claimed: true, amount, balance: current.coins };
 }
 
 export async function purchaseItem(guildId, userId, itemId, price) {
-  if (typeof itemId !== 'string' || !itemId || !Number.isSafeInteger(price) || price < 0) throw new Error('Invalid shop item.');
+  if (typeof itemId !== 'string' || !itemId || !Number.isSafeInteger(price) || price < 1) throw new Error('Invalid shop item.');
   const current = account(guildId, userId);
   if (current.coins < price) throw new Error('Insufficient funds.');
   current.coins -= price;
@@ -436,8 +439,10 @@ export async function transferCoins(guildId, fromUserId, toUserId, amount) {
   const sender = account(guildId, fromUserId);
   const recipient = account(guildId, toUserId);
   if (sender.coins < amount) throw new Error('Insufficient funds.');
+  const recipientBalance = recipient.coins + amount;
+  if (!Number.isSafeInteger(recipientBalance)) throw new Error('Recipient wallet balance limit reached.');
   sender.coins -= amount;
-  recipient.coins += amount;
+  recipient.coins = recipientBalance;
   const transactionId = crypto.randomUUID();
   recordEconomyTransaction({ guildId, userId: fromUserId, type: 'transfer_out', amount, balance: sender.coins, counterpartyId: toUserId, transactionId, description: 'V-Coins sent' });
   recordEconomyTransaction({ guildId, userId: toUserId, type: 'transfer_in', amount, balance: recipient.coins, counterpartyId: fromUserId, transactionId, description: 'V-Coins received' });

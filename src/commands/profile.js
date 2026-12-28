@@ -6,9 +6,8 @@ import {
   TextInputStyle,
   ActionRowBuilder,
 } from 'discord.js';
-import { getMemberProfile, updateMemberProfile, getXp } from '../lib/store.js';
+import { getMemberProfile, updateMemberProfile, getXp, getReputation } from '../lib/store.js';
 import { getProfileAchievements } from '../lib/profile-achievements.js';
-import { getReputation } from '../lib/store.js';
 
 export const data = new SlashCommandBuilder()
   .setName('profile')

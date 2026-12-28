@@ -431,8 +431,8 @@ export async function claimCompletedQuests(guildId, userId, now = Date.now()) {
   const wallet = account(guildId, userId);
   const nextBalance = wallet.coins + totalReward;
   if (!Number.isSafeInteger(totalReward) || !Number.isSafeInteger(nextBalance)) throw new Error('Wallet balance limit reached.');
-  wallet.coins = nextBalance;
   for (const quest of completed) {
+    wallet.coins += quest.reward;
     const key = questProgressKey(guildId, userId, quest.period, quest.periodKey, quest.id);
     state.questProgress[key] = { progress: quest.target, claimed: true };
     recordEconomyTransaction({

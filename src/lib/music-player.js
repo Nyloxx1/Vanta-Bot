@@ -71,17 +71,20 @@ function getOrCreateSession(guildId) {
   let session = sessions.get(guildId);
   if (session) return session;
   const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
-  session = { player, connection: null, queue: [], current: null, repeat: 'off', ffmpeg: null, textChannel: null, starting: false };
+  session = { player, connection: null, queue: [], current: null, repeat: 'off', ffmpeg: null, streamAbortController: null, textChannel: null, starting: false };
   player.on(AudioPlayerStatus.Idle, () => {
     const finished = session.current;
     session.current = null;
     if (finished && session.repeat === 'track') session.queue.unshift(finished);
     else if (finished && session.repeat === 'queue') session.queue.push(finished);
     session.ffmpeg = null;
+    session.streamAbortController = null;
     void playNext(guildId, session).catch(error => session.textChannel?.send({ content: '⚠️ VANTA Music could not start the next track: ' + error.message }).catch(() => {}));
   });
   player.on('error', error => {
     session.textChannel?.send({ content: '⚠️ A music playback error occurred. Skipping to the next track.' }).catch(() => {});
+    session.streamAbortController?.abort();
+    session.streamAbortController = null;
     session.ffmpeg?.kill('SIGKILL');
     session.ffmpeg = null;
     if (session.player.state.status !== AudioPlayerStatus.Idle) session.player.stop(true);
@@ -117,7 +120,15 @@ async function playNext(guildId, session) {
   const track = session.queue.shift();
   session.starting = true;
   try {
-    const response = await fetch(new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: AbortSignal.timeout(20_000) });
+    const controller = new AbortController();
+    session.streamAbortController = controller;
+    const connectTimeout = setTimeout(() => controller.abort(new Error('Audius stream connection timed out.')), 20_000);
+    let response;
+    try {
+      response = await fetch(new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: controller.signal });
+    } finally {
+      clearTimeout(connectTimeout);
+    }
     if (!response.ok || !response.body) throw new Error('Audius could not provide a stream for this track (HTTP ' + response.status + ').');
     const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '128k', '-f', 'ogg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
     session.ffmpeg = ffmpeg;
@@ -145,6 +156,7 @@ async function playNext(guildId, session) {
     session.current = null;
     throw error;
   } finally {
+    if (session.streamAbortController?.signal.aborted) session.streamAbortController = null;
     session.starting = false;
     if (!session.current && session.queue.length) queueMicrotask(() => void playNext(guildId, session).catch(error => session.textChannel?.send({ content: '⚠️ Playback failed: ' + error.message }).catch(() => {})));
   }
@@ -161,7 +173,8 @@ export async function enqueueTrack(interaction, track) {
 export function getMusicSession(guildId) { return sessions.get(guildId) ?? null; }
 export function skipTrack(guildId) {
   const session = sessions.get(guildId);
-  if (!session?.current) return false;
+  if (!session || (!session.current && !session.starting)) return false;
+  session.streamAbortController?.abort(); session.streamAbortController = null;
   session.ffmpeg?.kill('SIGKILL'); session.ffmpeg = null; session.current = null; session.player.stop(true);
   return true;
 }
@@ -170,7 +183,7 @@ export function resumeTrack(guildId) { return sessions.get(guildId)?.player.unpa
 export function clearMusicQueue(guildId) {
   const session = sessions.get(guildId);
   if (!session) return false;
-  session.queue = []; session.repeat = 'off'; session.ffmpeg?.kill('SIGKILL'); session.ffmpeg = null; session.current = null; session.player.stop(true);
+  session.queue = []; session.repeat = 'off'; session.streamAbortController?.abort(); session.streamAbortController = null; session.ffmpeg?.kill('SIGKILL'); session.ffmpeg = null; session.current = null; session.player.stop(true);
   return true;
 }
 export function shuffleMusicQueue(guildId) {
@@ -187,6 +200,6 @@ export function setMusicRepeat(guildId, mode) {
 export function leaveMusicVoice(guildId) {
   const session = sessions.get(guildId);
   if (!session) return false;
-  session.queue = []; session.current = null; session.ffmpeg?.kill('SIGKILL'); session.ffmpeg = null; session.player.stop(true);
+  session.queue = []; session.current = null; session.streamAbortController?.abort(); session.streamAbortController = null; session.ffmpeg?.kill('SIGKILL'); session.ffmpeg = null; session.player.stop(true);
   session.connection?.destroy(); sessions.delete(guildId); return true;
 }

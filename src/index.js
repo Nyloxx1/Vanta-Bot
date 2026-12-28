@@ -7,6 +7,7 @@ import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monit
 import { logger } from './logger.js';
 import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun } from './lib/store.js';
 import { matchesAutomationTrigger } from './lib/automation-system.js';
+import { recordGuildActivity, purgeExpiredGuildAnalytics } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
@@ -248,6 +249,7 @@ client.on(Events.MessageCreate, async (message) => {
       return;
     }
   }
+  if (isGuildModuleEnabled(message.guild.id, 'analytics')) recordGuildActivity(message.guild.id, 'message');
   if (isGuildModuleEnabled(message.guild.id, 'economy') && message.content.trim().length > 0) await recordQuestProgress(message.guild.id, message.author.id, 'message');
   if (!isGuildModuleEnabled(message.guild.id, 'progression')) return;
   const xpKey = message.guild.id + ':' + message.author.id;
@@ -335,6 +337,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  if (isGuildModuleEnabled(member.guild.id, 'analytics')) recordGuildActivity(member.guild.id, 'join');
   const settings = getGuildSettings(member.guild.id);
   const raid = settings.raidProtection || { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 };
   const now = Date.now();
@@ -530,10 +533,15 @@ client.on(Events.GuildMemberAdd, async (member) => {
 await loadStore();
 await loadCommands();
 let backgroundTaskRunning = false;
+let lastAnalyticsPurgeAt = 0;
 setInterval(async () => {
   if (backgroundTaskRunning) return;
   backgroundTaskRunning = true;
   try {
+  if (Date.now() - lastAnalyticsPurgeAt >= 24 * 60 * 60 * 1000) {
+    await purgeExpiredGuildAnalytics();
+    lastAnalyticsPurgeAt = Date.now();
+  }
   for (const event of getDueCommunityEventReminders()) {
     if (!isGuildModuleEnabled(event.guildId, 'community')) continue;
     const channel = await client.channels.fetch(event.channelId).catch(() => null);

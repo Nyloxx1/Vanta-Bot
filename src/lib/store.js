@@ -8,6 +8,7 @@ import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, re
 import { isLfgExpired } from './lfg.js';
 import { validateEventDetails, joinEventState, leaveEventState, markEventAttendanceState } from './event-system.js';
 import { validateAutomationWorkflow, MAX_AUTOMATIONS_PER_GUILD, MAX_AUTOMATION_RUNS_PER_GUILD_HOUR, AUTOMATION_COOLDOWN_MS } from './automation-system.js';
+import { DEFAULT_ANALYTICS_RETENTION_DAYS, validateAnalyticsRetention, getUtcDay } from './analytics-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -1168,4 +1169,74 @@ export async function setGuildModuleEnabled(guildId, moduleId, enabled) {
     ON CONFLICT(guild_id, module_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
   `).run(guildId, moduleId, enabled ? 1 : 0, now);
   return enabled;
+}
+
+
+export function recordGuildActivity(guildId, kind, timestamp = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || !['message', 'join'].includes(kind)) return false;
+  const day = getUtcDay(timestamp);
+  const column = kind === 'message' ? 'messages' : 'joins';
+  db.prepare(`
+    INSERT INTO guild_activity_daily (guild_id, day_utc, messages, joins)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(guild_id, day_utc) DO UPDATE SET ${column} = ${column} + 1
+  `).run(guildId, day, kind === 'message' ? 1 : 0, kind === 'join' ? 1 : 0);
+  return true;
+}
+
+export function getGuildActivitySummary(guildId, days = 7, now = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const safeDays = Math.max(1, Math.min(90, Number.isInteger(days) ? days : 7));
+  const cutoff = getUtcDay(now - (safeDays - 1) * 86400000);
+  return db.prepare(`
+    SELECT day_utc AS dayUtc, SUM(messages) AS messages, SUM(joins) AS joins
+    FROM guild_activity_daily
+    WHERE guild_id = ? AND day_utc >= ?
+    GROUP BY day_utc
+    ORDER BY day_utc ASC
+  `).all(guildId, cutoff).map(row => ({
+    dayUtc: row.dayUtc,
+    messages: Number(row.messages) || 0,
+    joins: Number(row.joins) || 0,
+  }));
+}
+
+export function getGuildAnalyticsRetention(guildId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const row = db.prepare('SELECT retention_days FROM guild_analytics_settings WHERE guild_id = ?').get(guildId);
+  return row?.retention_days ?? DEFAULT_ANALYTICS_RETENTION_DAYS;
+}
+
+export async function setGuildAnalyticsRetention(guildId, days) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || !validateAnalyticsRetention(days)) {
+    throw new Error('Analytics retention must be a whole number between 7 and 90 days.');
+  }
+  db.prepare(`
+    INSERT INTO guild_analytics_settings (guild_id, retention_days, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(guild_id) DO UPDATE SET retention_days = excluded.retention_days, updated_at = excluded.updated_at
+  `).run(guildId, days, new Date().toISOString());
+  return days;
+}
+
+export async function purgeGuildAnalytics(guildId, now = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const retention = getGuildAnalyticsRetention(guildId);
+  const cutoff = getUtcDay(now - retention * 86400000);
+  const result = db.prepare('DELETE FROM guild_activity_daily WHERE guild_id = ? AND day_utc < ?').run(guildId, cutoff);
+  return result.changes;
+}
+
+export async function purgeExpiredGuildAnalytics() {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const result = db.prepare(`
+    DELETE FROM guild_activity_daily
+    WHERE day_utc < date('now', '-' || COALESCE((
+      SELECT retention_days FROM guild_analytics_settings
+      WHERE guild_analytics_settings.guild_id = guild_activity_daily.guild_id
+    ), ?) || ' days')
+  `).run(DEFAULT_ANALYTICS_RETENTION_DAYS);
+  return result.changes;
 }

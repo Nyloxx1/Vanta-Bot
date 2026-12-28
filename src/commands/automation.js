@@ -92,7 +92,7 @@ export async function execute(interaction) {
   if (sub === 'history') {
     const runs = getAutomationRuns(interaction.guildId, id);
     if (!runs.length) return interaction.reply({ content: 'No execution history for that workflow yet.', ephemeral: true });
-    const lines = runs.slice(0, 10).map(run => '<t:' + Math.floor(run.createdAt / 1000) + ':R> · ' + run.status + ' · ' + run.trigger);
+    const lines = runs.slice(0, 10).map(run => '<t:' + Math.floor(run.createdAt / 1000) + ':R> · ' + run.status + ' · ' + run.trigger + (run.error ? '\\n' + run.error : ''));
     return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x9b6dff).setTitle('Automation history · ' + id).setDescription(lines.join('\n'))], ephemeral: true });
   }
   if (!canManage(interaction)) return interaction.reply({ content: 'You need Manage Server to enable or pause workflows.', ephemeral: true });

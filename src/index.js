@@ -301,8 +301,19 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   const actorId = entry.executorId;
   if (!actorId || actorId === client.user.id) return;
 
+  // Resolve roles only when a bypass list is configured. If Discord cannot
+  // resolve the actor, use an empty role list so bypasses fail closed.
+  const configuredBypasses = [
+    ...(guildSettings.antiNuke.bypassRoleIds || []),
+    ...(guildSettings.threatMonitor.bypassRoleIds || []),
+  ];
+  const actor = configuredBypasses.length
+    ? await guild.members.fetch(actorId).catch(() => null)
+    : null;
+  const actorRoleIds = actor ? [...actor.roles.cache.keys()] : [];
+
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
-  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action)) {
+  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action, actorRoleIds)) {
     const threatKey = guild.id + ':' + actorId + ':' + entry.action;
     const now = Date.now();
     const lastAlert = threatAlertCooldown.get(threatKey) || 0;

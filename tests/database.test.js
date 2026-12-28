@@ -16,10 +16,12 @@ test('SQLite migrations create the initial schema and are repeatable', async () 
     const firstRun = await runMigrations(db);
     const secondRun = await runMigrations(db);
 
-    assert.deepEqual(firstRun, ['001_initial']);
+    assert.deepEqual(firstRun, ['001_initial', '002_analytics']);
     assert.deepEqual(secondRun, []);
     assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guild_settings'").get().name, 'guild_settings');
     assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guild_modules'").get().name, 'guild_modules');
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guild_activity_daily'").get().name, 'guild_activity_daily');
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guild_analytics_settings'").get().name, 'guild_analytics_settings');
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });

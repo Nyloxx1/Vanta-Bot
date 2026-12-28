@@ -329,7 +329,7 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 - Daily/weekly quests and seasonal progression.
 - Item rarity, crafting, trading and marketplace.
 - Economy ledger, atomic transfers, anti-duplication and admin adjustment audit.
-- Implemented in this slice: a capped, guild-scoped V-Coins ledger for rewards, purchases, balance adjustments and both sides of transfers, plus a private `/economy history` view. The existing SQLite app-state write transaction persists balances and ledger entries together.
+- Implemented in this slice: a capped, guild-scoped V-Coins ledger for rewards, purchases, balance adjustments and both sides of transfers, plus a private `/economy history` view. The existing SQLite app-state write transaction persists balances and ledger entries together.\n- Implemented in this slice: `/quests` displays three daily and three weekly goals, tracks accepted member messages and successful daily/work claims, and provides a private claim button. Quest progress is guild/member/period scoped, resets on UTC day/Monday boundaries, and completed rewards are paid once with ledger entries.
 - Leaderboards with pagination and privacy settings.
 
 **Exit criteria:** Concurrent transaction tests prove no currency duplication or negative balance; rewards are idempotent; members can inspect transaction history.

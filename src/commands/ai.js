@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
-import { getGuildSettings, updateGuildSettings, consumeAIQuota } from '../lib/store.js';
-import { generateFAQAnswer, isAIProviderConfigured, AI_LIMITS } from '../lib/ai-provider.js';
+import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
+import { generateFAQAnswer, isAIProviderConfigured } from '../lib/ai-provider.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ai')
@@ -24,7 +24,7 @@ export async function execute(i) {
     if (!canManage(i)) return i.reply({ content: 'You need Manage Server to enable the AI assistant.', ephemeral: true });
     if (!isAIProviderConfigured()) return i.reply({ content: 'The AI provider is not configured. Set OPENAI_API_KEY and OPENAI_MODEL in the bot environment first.', ephemeral: true });
     await updateGuildSettings(i.guildId, { aiEnabled: true });
-    return i.reply({ content: '✅ The FAQ assistant is enabled. Members can ask questions using only the knowledge configured by server administrators. Daily limits: ' + AI_LIMITS.guildRequestsPerUtcDay + ' per server and ' + AI_LIMITS.userRequestsPerUtcDay + ' per member.', ephemeral: true });
+    return i.reply({ content: '✅ The FAQ assistant is enabled. Members can ask questions using only the knowledge configured by server administrators. VANTA does not impose a daily request cap; provider rate limits and billing still apply.', ephemeral: true });
   }
   if (action === 'disable') {
     if (!canManage(i)) return i.reply({ content: 'You need Manage Server to disable the AI assistant.', ephemeral: true });
@@ -47,8 +47,6 @@ export async function execute(i) {
   if (!settings.aiEnabled) return i.reply({ content: 'The FAQ assistant is disabled in this server. An administrator can configure it with /ai knowledge-set and /ai enable.', ephemeral: true });
   if (!settings.aiKnowledge) return i.reply({ content: 'No approved FAQ knowledge is configured yet. Ask an administrator to use /ai knowledge-set.', ephemeral: true });
   if (!isAIProviderConfigured()) return i.reply({ content: 'The AI provider is not configured. Ask an administrator to check the bot environment.', ephemeral: true });
-  const quota = await consumeAIQuota(i.guildId, i.user.id);
-  if (!quota.ok) return i.reply({ content: quota.reason === 'guild-limit' ? 'This server has reached its daily AI FAQ limit.' : 'You have reached your daily AI FAQ limit.', ephemeral: true });
   await i.deferReply({ ephemeral: true });
   try {
     const answer = await generateFAQAnswer({ knowledge: settings.aiKnowledge, question: i.options.getString('question', true) });

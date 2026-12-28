@@ -70,7 +70,7 @@ function getOrCreateSession(guildId) {
   let session = sessions.get(guildId);
   if (session) return session;
   const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
-  session = { player, connection: null, queue: [], current: null, repeat: 'off', volume: 70, ffmpeg: null, textChannel: null, starting: false };
+  session = { player, connection: null, queue: [], current: null, repeat: 'off', ffmpeg: null, textChannel: null, starting: false };
   player.on(AudioPlayerStatus.Idle, () => {
     const finished = session.current;
     session.current = null;
@@ -118,7 +118,7 @@ async function playNext(guildId, session) {
   try {
     const response = await fetch(new URL('tracks/' + encodeURIComponent(track.id) + '/stream?app_name=VANTA', API_BASE), { headers: apiHeaders(), redirect: 'follow', signal: AbortSignal.timeout(20_000) });
     if (!response.ok || !response.body) throw new Error('Audius could not provide a stream for this track (HTTP ' + response.status + ').');
-    const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-f', 's16le', '-ar', '48000', '-ac', '2', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '128k', '-f', 'ogg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
     session.ffmpeg = ffmpeg;
     let ffmpegError = '';
     ffmpeg.stderr.setEncoding('utf8');
@@ -129,8 +129,7 @@ async function playNext(guildId, session) {
       if (session.player.state.status !== AudioPlayerStatus.Idle) session.player.stop(true);
     });
     Readable.fromWeb(response.body).on('error', () => ffmpeg.kill('SIGKILL')).pipe(ffmpeg.stdin);
-    const resource = createAudioResource(ffmpeg.stdout, { inputType: StreamType.Raw, inlineVolume: true });
-    resource.volume?.setVolume(session.volume / 100);
+    const resource = createAudioResource(ffmpeg.stdout, { inputType: StreamType.OggOpus });
     session.current = track;
     session.player.play(resource);
     session.textChannel?.send({ content: '🎵 Now playing: ' + track.title + ' — ' + track.artist + ' (' + formatDuration(track.duration) + ')', allowedMentions: { parse: [] } }).catch(() => {});
@@ -186,8 +185,7 @@ export function setMusicRepeat(guildId, mode) {
 }
 export function setMusicVolume(guildId, volume) {
   const session = sessions.get(guildId);
-  if (!session || !Number.isInteger(volume) || volume < 0 || volume > 100) return false;
-  session.volume = volume; session.player.state.resource?.volume?.setVolume(volume / 100); return true;
+  return false;
 }
 export function leaveMusicVoice(guildId) {
   const session = sessions.get(guildId);

@@ -556,3 +556,11 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - /quests provides daily and weekly challenges, tracks message/daily/work activity, and awards V-Coins once per completed quest through the economy ledger.
 - Reputation is available through /reputation give, view, leaderboard and privacy. Members can recognise one other member every 24 hours; the same giver/recipient pair is limited to once every 30 days. Reputation is server-scoped, private scores are excluded from public leaderboards, and profile cards show public reputation.
 - Implemented in this slice: seasonal progression with separate seasonal XP, Bronze/Silver/Gold V-Coins milestones, and staff-only reputation review/removal with an audit record. Additional achievements now cover message activity, gaming groups, quest claims, reputation received and seasonal XP, with `/achievements` showing progress.
+
+
+## Stage 6 — Gaming expansion (implemented in this slice)
+
+- LFG listings now support platform, region, rank, tags and automatic expiry; expired listings are hidden from open-list views and cannot accept new members.
+- `/teams` supports team creation, browsing, roster viewing, joining, leaving, owner-only member removal and owner-only disbanding. A member can belong to one active team per server.
+- `/tournament` supports 4/8/16-player registration, automatic single-elimination brackets, withdrawals before start, match reporting and opponent confirmation before a winner advances, plus host/staff cancellation.
+- Team, tournament and LFG data are persisted in the existing SQLite-backed state and scoped to each guild. No deployment is performed.

@@ -59,7 +59,7 @@ export async function getAudiusTrack(id) {
 export async function resolveAudiusTrack(url) {
   let parsed;
   try { parsed = new URL(url); } catch { throw new Error('Enter a valid Audius track link or a search phrase.'); }
-  if (!['audius.co', 'www.audius.co'].includes(parsed.hostname.toLowerCase())) throw new Error('Only Audius track links are supported. You can also search by track or artist name.');
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !['audius.co', 'www.audius.co'].includes(parsed.hostname.toLowerCase())) throw new Error('Only secure Audius track links are supported. You can also search by track or artist name.');
   const data = await requestAudius('/resolve?url=' + encodeURIComponent(parsed.toString()));
   if (Array.isArray(data)) throw new Error('That Audius link does not point to a single track.');
   const track = normalizeTrack(data);

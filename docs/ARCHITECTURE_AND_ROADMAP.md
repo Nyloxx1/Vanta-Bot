@@ -689,3 +689,12 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Role selection is explicit; @everyone, managed roles, roles at/above VANTA's highest role and missing Manage Roles permission are rejected at setup, approval and execution.
 - Workflows remain paused until a Manage Server administrator explicitly enables them. Execution is guild-scoped and recorded in the existing automation run history.
 - Added validation tests and operational documentation. No arbitrary code or shell execution is supported.
+
+
+## Stage 22 — Optional AI FAQ assistant (first slice)
+
+- Added an optional OpenAI Responses API provider adapter and Discord-native `/ai` commands for enable/disable, approved FAQ knowledge and ephemeral member questions.
+- AI module and per-guild assistant are disabled by default. API credentials/model are environment configuration only.
+- Only administrator-approved knowledge and the explicit member question are sent; private tickets, message history, profiles and moderation records are never included.
+- Enforced 20 requests per guild/day, 5 per member/day, 5,000-character knowledge, 500-character question and 350 output-token bounds.
+- Added provider, quota and privacy documentation/tests. No API key or provider secret was added to GitHub.

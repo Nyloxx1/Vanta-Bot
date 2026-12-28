@@ -6,7 +6,7 @@ import {
   TextInputStyle,
   ActionRowBuilder,
 } from 'discord.js';
-import { getMemberProfile, updateMemberProfile, getXp, getReputation, getReputationPrivacy } from '../lib/store.js';
+import { getMemberProfile, updateMemberProfile, getXp, getReputation, getReputationPrivacy, getAchievementStats, getBestSeasonXp } from '../lib/store.js';
 import { getProfileAchievements } from '../lib/profile-achievements.js';
 
 export const data = new SlashCommandBuilder()
@@ -22,8 +22,8 @@ function safeText(value) {
   return String(value || '').replace(/@/g, '@\u200b').trim();
 }
 
-function buildProfileEmbed(user, profile, xp, reputation) {
-  const badges = getProfileAchievements(xp.level);
+function buildProfileEmbed(user, profile, xp, reputation, stats, seasonXp) {
+  const badges = getProfileAchievements(xp.level, stats, seasonXp);
   const embed = new EmbedBuilder()
     .setColor(0x8b5cf6)
     .setAuthor({ name: user.tag || user.username, iconURL: user.displayAvatarURL() })
@@ -82,7 +82,9 @@ export async function execute(interaction) {
   }
   const xp = getXp(interaction.guildId, target.id);
   const reputation = getReputationPrivacy(interaction.guildId, target.id) === 'private' && target.id !== interaction.user.id ? null : getReputation(interaction.guildId, target.id);
-  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp, reputation)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
+  const stats = getAchievementStats(interaction.guildId, target.id);
+  const seasonXp = getBestSeasonXp(interaction.guildId, target.id);
+  return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp, reputation, stats, seasonXp)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
 }
 
 export async function handleModalSubmit(interaction) {

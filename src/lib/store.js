@@ -11,9 +11,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], seasons: {}, seasonalXp: {}, seasonalClaims: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'seasons', 'seasonalXp', 'seasonalClaims'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -239,6 +239,10 @@ export async function reviewAppeal(guildId, appealId, reviewerId, status, decisi
 export async function createLfgPost(entry) {
   const post = { ...entry, id: 'LFG-' + crypto.randomUUID().slice(0, 8).toUpperCase(), status: 'open', createdAt: new Date().toISOString(), players: [entry.ownerId] };
   state.lfgPosts.push(post);
+  const statsKey = entry.guildId + ':' + entry.ownerId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.lfgCreated = Math.min(Number.MAX_SAFE_INTEGER, stats.lfgCreated + 1);
+  state.achievementStats[statsKey] = stats;
   await saveStore();
   return post;
 }
@@ -263,6 +267,10 @@ export async function joinLfgPost(guildId, id, userId) {
   if (post.players.includes(userId)) return { error: 'already-joined', post };
   if (post.players.length >= post.slots) return { error: 'full', post };
   post.players.push(userId);
+  const statsKey = guildId + ':' + userId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.lfgJoined = Math.min(Number.MAX_SAFE_INTEGER, stats.lfgJoined + 1);
+  state.achievementStats[statsKey] = stats;
   await saveStore();
   return { post };
 }
@@ -447,6 +455,10 @@ export async function claimCompletedQuests(guildId, userId, now = Date.now()) {
       description: 'Quest: ' + quest.title,
     });
   }
+  const statsKey = guildId + ':' + userId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.questsClaimed = Math.min(Number.MAX_SAFE_INTEGER, stats.questsClaimed + completed.length);
+  state.achievementStats[statsKey] = stats;
   await saveStore();
   return { claimedCount: completed.length, totalReward, balance: wallet.coins };
 }
@@ -549,6 +561,10 @@ export async function giveReputation({ guildId, giverId, targetId, reason, now =
   if (!cooldown.allowed) return { ok: false, reason: 'cooldown', remaining: cooldown.remaining };
   entry.id = 'REP-' + crypto.randomUUID().slice(0, 8).toUpperCase();
   state.reputationEntries.push(entry);
+  const statsKey = guildId + ':' + targetId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.reputationReceived = Math.min(Number.MAX_SAFE_INTEGER, stats.reputationReceived + 1);
+  state.achievementStats[statsKey] = stats;
   await saveStore();
   return { ok: true, reputation: getReputation(guildId, targetId), entry: { ...entry } };
 }
@@ -621,6 +637,11 @@ export async function updateMemberProfile(guildId, userId, patch) {
   return { ...next };
 }
 
+export function getAchievementStats(guildId, userId) {
+  const saved = state.achievementStats[guildId + ':' + userId] ?? {};
+  return { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0, ...saved };
+}
+
 export function getSeason(guildId) {
   return state.seasons[guildId] ?? null;
 }
@@ -631,6 +652,12 @@ export async function configureSeason(guildId, input) {
   state.seasons[guildId] = saved;
   await saveStore();
   return { ...saved };
+}
+export function getBestSeasonXp(guildId, userId) {
+  const prefix = guildId + ':';
+  const suffix = ':' + userId;
+  return Object.entries(state.seasonalXp).filter(([key]) => key.startsWith(prefix) && key.endsWith(suffix))
+    .reduce((best, [, value]) => Math.max(best, Number.isSafeInteger(value?.xp) ? value.xp : 0), 0);
 }
 export function getSeasonXp(guildId, userId) {
   const season = getSeason(guildId);
@@ -667,6 +694,10 @@ export async function addXp(guildId, userId, amount) {
   const key = guildId + ':' + userId;
   const current = getXp(guildId, userId);
   current.xp += amount;
+  const statsKey = guildId + ':' + userId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.messages = Math.min(Number.MAX_SAFE_INTEGER, stats.messages + 1);
+  state.achievementStats[statsKey] = stats;
   const level = Math.floor(Math.sqrt(current.xp / 100));
   const gained = level > current.level;
   current.level = level;

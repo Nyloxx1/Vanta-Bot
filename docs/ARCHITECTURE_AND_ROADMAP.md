@@ -555,4 +555,4 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Profile achievements unlock at configured level milestones and are shown on public profiles.
 - /quests provides daily and weekly challenges, tracks message/daily/work activity, and awards V-Coins once per completed quest through the economy ledger.
 - Reputation is available through /reputation give, view, leaderboard and privacy. Members can recognise one other member every 24 hours; the same giver/recipient pair is limited to once every 30 days. Reputation is server-scoped, private scores are excluded from public leaderboards, and profile cards show public reputation.
-- Remaining Stage 5 work: seasonal progression, additional achievement categories and moderation tools for handling abusive reputation endorsements.
+- Implemented in this slice: seasonal progression with separate seasonal XP, Bronze/Silver/Gold V-Coins milestones, and staff-only reputation review/removal with an audit record. Additional achievements now cover message activity, gaming groups, quest claims, reputation received and seasonal XP, with `/achievements` showing progress.

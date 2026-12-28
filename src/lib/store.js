@@ -323,6 +323,10 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+export function getStarboardEntriesForChannel(guildId, sourceChannelId) {
+  return state.starboardEntries.filter(entry => entry.guildId === guildId && entry.sourceChannelId === sourceChannelId).map(entry => ({ ...entry }));
+}
+
 export async function removeStarboardEntry(guildId, sourceMessageId) {
   const index = state.starboardEntries.findIndex(entry => entry.guildId === guildId && entry.sourceMessageId === sourceMessageId);
   if (index < 0) return null;
@@ -735,7 +739,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
+    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, starboardExcludedChannelIds: [], applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {

@@ -446,6 +446,16 @@ async function syncStarboardReaction(reaction, user) {
 
     const settings = getGuildSettings(message.guild.id);
     if (!isModuleEnabled(message.guild.id, 'community') || !settings.starboardChannelId) return;
+    if ((settings.starboardExcludedChannelIds || []).includes(message.channelId)) {
+      const excludedEntry = getStarboardEntry(message.guild.id, message.id);
+      if (excludedEntry) {
+        const oldDestination = await message.guild.channels.fetch(excludedEntry.starboardChannelId).catch(() => null);
+        const oldPost = oldDestination?.isTextBased() ? await oldDestination.messages.fetch(excludedEntry.starboardMessageId).catch(() => null) : null;
+        if (oldPost) await oldPost.delete().catch(() => null);
+        await removeStarboardEntry(message.guild.id, message.id);
+      }
+      return;
+    }
     if ((reaction.emoji.name || '') !== (settings.starboardEmoji || '⭐')) return;
 
     const count = reaction.count ?? 0;

@@ -27,6 +27,19 @@ function normalizeTrack(track) {
   return { id: track.id, title: String(track.title).slice(0, 180), artist: String(track.user.name).slice(0, 100), duration: Number.isFinite(track.duration) ? Math.max(0, Math.floor(track.duration)) : 0, permalink: typeof track.permalink === 'string' ? track.permalink : null, artwork: track.artwork?.['150x150'] || track.artwork?.['480x480'] || null };
 }
 
+export function buildFfmpegArgs() {
+  return [
+    '-hide_banner', '-loglevel', 'error',
+    '-i', 'pipe:0',
+    '-map', '0:a:0', '-vn', '-sn', '-dn',
+    '-ac', '2', '-ar', '48000',
+    '-c:a', 'libopus', '-application', 'audio',
+    '-compression_level', '10', '-vbr', 'on',
+    '-b:a', '160k', '-frame_duration', '20',
+    '-f', 'ogg', 'pipe:1',
+  ];
+}
+
 export function formatDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '?:??';
   const value = Math.floor(seconds), hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), remainder = value % 60;
@@ -142,7 +155,7 @@ async function playNext(guildId, session) {
       clearTimeout(connectTimeout);
     }
     if (!response.ok || !response.body) throw new Error('Audius could not provide a stream for this track (HTTP ' + response.status + ').');
-    const ffmpeg = spawn(ffmpegBinary, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '128k', '-f', 'ogg', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const ffmpeg = spawn(ffmpegBinary, buildFfmpegArgs(), { stdio: ['pipe', 'pipe', 'pipe'] });
     session.ffmpeg = ffmpeg;
     let ffmpegError = '';
     ffmpeg.stderr.setEncoding('utf8');

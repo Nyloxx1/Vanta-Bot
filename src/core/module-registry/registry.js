@@ -6,7 +6,7 @@ const definitions = [
   { id: 'community', name: 'Community', description: 'Applications, anonymous confessions, tickets, announcements, polls, suggestions, birthdays and giveaways.', commands: ['ticket', 'community', 'poll', 'giveaway', 'announce', 'birthday', 'remind', 'suggest', 'application', 'confession', 'starboard', 'ticket-open', 'ticket-open-internal', 'ticket-close'], defaultEnabled: true },
   { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['levels', 'levelconfig', 'rank', 'leaderboard', 'profile', 'achievements', 'reputation', 'season'], defaultEnabled: true },
   { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, shops, inventory and pets.', commands: ['economy', 'balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet', 'history', 'quests'], defaultEnabled: true },
-  { id: 'gaming', name: 'Gaming', description: 'Find players and organize groups for games.', commands: ['lfg'], defaultEnabled: true },
+  { id: 'gaming', name: 'Gaming', description: 'LFG listings, persistent teams and tournaments.', commands: ['lfg', 'teams', 'tournament'], defaultEnabled: true },
   { id: 'fun', name: 'Fun', description: 'Games and entertainment commands.', commands: ['fun', 'coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },
 ];
 

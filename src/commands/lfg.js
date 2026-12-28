@@ -23,7 +23,13 @@ import { validateLfgPost } from '../lib/lfg.js';
 export const data = new SlashCommandBuilder()
   .setName('lfg')
   .setDescription('Find players and organize a gaming group.')
-  .addSubcommand(s => s.setName('create').setDescription('Create and publish a group listing.').addStringOption(o => o.setName('game').setDescription('Game name').setRequired(true).setMaxLength(40)).addStringOption(o => o.setName('title').setDescription('What are you looking to play?').setRequired(true).setMaxLength(80)).addIntegerOption(o => o.setName('slots').setDescription('Total players including you').setRequired(true).setMinValue(2).setMaxValue(20)).addStringOption(o => o.setName('details').setDescription('Platform, region, rank or other details').setMaxLength(300)))
+  .addSubcommand(s => s.setName('create').setDescription('Create and publish a group listing.').addStringOption(o => o.setName('game').setDescription('Game name').setRequired(true).setMaxLength(40)).addStringOption(o => o.setName('title').setDescription('What are you looking to play?').setRequired(true).setMaxLength(80)).addIntegerOption(o => o.setName('slots').setDescription('Total players including you').setRequired(true).setMinValue(2).setMaxValue(20))
+    .addStringOption(o => o.setName('platform').setDescription('Platform').addChoices({ name: 'PC', value: 'PC' }, { name: 'PlayStation', value: 'PlayStation' }, { name: 'Xbox', value: 'Xbox' }, { name: 'Nintendo Switch', value: 'Switch' }, { name: 'Crossplay', value: 'Crossplay' }))
+    .addStringOption(o => o.setName('region').setDescription('Region, e.g. EU, NA, OCE').setMaxLength(30))
+    .addStringOption(o => o.setName('rank').setDescription('Rank or skill level').setMaxLength(40))
+    .addStringOption(o => o.setName('tags').setDescription('Comma-separated tags').setMaxLength(80))
+    .addStringOption(o => o.setName('expires').setDescription('How long the listing stays open').addChoices({ name: '30 minutes', value: '30m' }, { name: '1 hour', value: '1h' }, { name: '2 hours', value: '2h' }, { name: '6 hours', value: '6h' }, { name: '24 hours', value: '24h' }))
+    .addStringOption(o => o.setName('details').setDescription('Extra details or requirements').setMaxLength(300)))
   .addSubcommand(s => s.setName('configure').setDescription('Set the channel where LFG posts are published.').addChannelOption(o => o.setName('channel').setDescription('The LFG text channel').addChannelTypes(ChannelType.GuildText).setRequired(true)))
   .addSubcommand(s => s.setName('list').setDescription('Show open gaming groups.'))
   .addSubcommand(s => s.setName('join').setDescription('Join a gaming group.').addStringOption(o => o.setName('id').setDescription('LFG ID').setRequired(true).setMaxLength(12)))
@@ -39,13 +45,19 @@ function buildLfgEmbed(post) {
     .setTitle('🎮 ' + post.game + ' — ' + post.title)
     .setDescription(post.details || 'No additional details provided.')
     .addFields(
+      { name: 'Platform', value: post.platform || 'Any', inline: true },
+      { name: 'Region', value: post.region || 'Any', inline: true },
+      { name: 'Rank', value: post.rank || 'Any', inline: true },
+      ...(post.tags?.length ? [{ name: 'Tags', value: post.tags.join(', '), inline: false }] : []),
+    )
+    .addFields(
       { name: 'Host', value: '<@' + post.ownerId + '>', inline: true },
       { name: 'Players', value: post.players.length + '/' + post.slots, inline: true },
       { name: 'Status', value: status, inline: true },
       { name: 'Group ID', value: '`' + post.id + '`', inline: true },
       { name: 'Joined players', value: post.players.map(id => '<@' + id + '>').join('\n').slice(0, 1024) || 'No players yet.' },
     )
-    .setFooter({ text: 'VANTA LFG • Created ' + new Date(post.createdAt).toLocaleString() });
+    .setFooter({ text: 'VANTA LFG • Expires ' + (post.expiresAt ? new Date(post.expiresAt).toLocaleString() : 'never') });
 }
 
 function buildLfgComponents(post) {
@@ -94,6 +106,7 @@ function lfgError(error) {
     'not-found': 'Group not found.',
     'not-joined': 'You are not in that group.',
     'not-owner': 'Only the host can close this group.',
+    expired: 'That group listing has expired.',
   })[error] || 'Could not complete that LFG action.';
 }
 
@@ -125,12 +138,18 @@ export async function execute(interaction, client) {
     const title = interaction.options.getString('title').trim();
     const slots = interaction.options.getInteger('slots');
     const details = interaction.options.getString('details')?.trim() || '';
+    const platform = interaction.options.getString('platform');
+    const region = interaction.options.getString('region')?.trim() || '';
+    const rank = interaction.options.getString('rank')?.trim() || '';
+    const tags = (interaction.options.getString('tags') || '').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 5);
+    const expiry = interaction.options.getString('expires') || '2h';
+    const expiryMs = { '30m': 30 * 60_000, '1h': 60 * 60_000, '2h': 2 * 60 * 60_000, '6h': 6 * 60 * 60_000, '24h': 24 * 60 * 60_000 }[expiry];
     if (!validateLfgPost(game, title, slots)) return interaction.reply({ content: 'Check the game, title and player count.', ephemeral: true });
     const active = getLfgPosts(interaction.guildId).filter(post => post.ownerId === interaction.user.id);
     if (active.length >= 3) return interaction.reply({ content: 'You can have up to three open group listings at once.', ephemeral: true });
 
     await interaction.deferReply({ ephemeral: true });
-    const post = await createLfgPost({ guildId: interaction.guildId, ownerId: interaction.user.id, game, title, details, slots, channelId: channel.id });
+    const post = await createLfgPost({ guildId: interaction.guildId, ownerId: interaction.user.id, game, title, details, slots, channelId: channel.id, platform, region, rank, tags, expiresAt: Date.now() + expiryMs });
     let message;
     try {
       message = await channel.send({ embeds: [buildLfgEmbed(post)], components: buildLfgComponents(post), allowedMentions: { parse: [] } });
@@ -158,7 +177,7 @@ export async function execute(interaction, client) {
   if (sub === 'join') {
     await interaction.deferReply({ ephemeral: true });
     const result = await joinLfgPost(interaction.guildId, id, interaction.user.id);
-    if (result.error) return interaction.editReply({ content: lfgError(result.error) });
+    if (result.error) { if (result.post) await syncLfgMessage(interaction.guild, result.post); return interaction.editReply({ content: lfgError(result.error) }); }
     await syncLfgMessage(interaction.guild, result.post);
     const notified = await notifyHost(client, result.post, interaction.user);
     return interaction.editReply({ content: '✅ You joined **' + id + '** (' + result.post.players.length + '/' + result.post.slots + ' players).' + (notified ? ' The host has been notified by DM.' : ' I could not DM the host; they may have DMs disabled.') });

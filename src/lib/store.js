@@ -11,9 +11,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -24,7 +24,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -255,7 +255,7 @@ export async function setLfgPostMessage(guildId, id, channelId, messageId) {
   return post;
 }
 export function getLfgPosts(guildId, openOnly = true) {
-  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || post.status === 'open'));
+  return state.lfgPosts.filter(post => post.guildId === guildId && (!openOnly || (post.status === 'open' && (!post.expiresAt || post.expiresAt > Date.now()))));
 }
 export function getLfgPost(guildId, id) {
   return state.lfgPosts.find(post => post.guildId === guildId && post.id.toLowerCase() === id.toLowerCase()) ?? null;
@@ -264,6 +264,7 @@ export async function joinLfgPost(guildId, id, userId) {
   const post = getLfgPost(guildId, id);
   if (!post) return { error: 'not-found' };
   if (post.status !== 'open') return { error: 'closed' };
+  if (post.expiresAt && post.expiresAt <= Date.now()) { post.status = 'expired'; await saveStore(); return { error: 'expired', post }; }
   if (post.players.includes(userId)) return { error: 'already-joined', post };
   if (post.players.length >= post.slots) return { error: 'full', post };
   post.players.push(userId);
@@ -299,6 +300,130 @@ export async function closeLfgPost(guildId, id, userId) {
   await saveStore();
   return { post };
 }
+
+export function getTeams(guildId) {
+  return state.teams.filter(team => team.guildId === guildId && team.status === 'active').map(team => ({ ...team, members: [...team.members] }));
+}
+export function getTeam(guildId, teamId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.id.toLowerCase() === String(teamId).toLowerCase() && item.status === 'active');
+  return team ? { ...team, members: [...team.members] } : null;
+}
+export function getMemberTeam(guildId, userId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.status === 'active' && item.members.includes(userId));
+  return team ? { ...team, members: [...team.members] } : null;
+}
+export async function createTeam(entry) {
+  if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 32 || typeof entry.tag !== 'string' || !/^[A-Za-z0-9]{2,5}$/.test(entry.tag) || !Number.isInteger(entry.maxMembers) || entry.maxMembers < 2 || entry.maxMembers > 20) throw new Error('Team details are invalid.');
+  if (getMemberTeam(entry.guildId, entry.ownerId)) return { error: 'already-in-team' };
+  if (state.teams.some(team => team.guildId === entry.guildId && team.status === 'active' && (team.name.toLowerCase() === entry.name.trim().toLowerCase() || team.tag.toLowerCase() === entry.tag.toLowerCase()))) return { error: 'name-or-tag-taken' };
+  const team = { id: 'TEAM-' + crypto.randomUUID().slice(0, 6).toUpperCase(), guildId: entry.guildId, ownerId: entry.ownerId, name: entry.name.trim(), tag: entry.tag.toUpperCase(), maxMembers: entry.maxMembers, description: typeof entry.description === 'string' ? entry.description.trim().slice(0, 200) : '', members: [entry.ownerId], status: 'active', createdAt: new Date().toISOString() };
+  state.teams.push(team); await saveStore(); return { team: { ...team, members: [...team.members] } };
+}
+export async function joinTeam(guildId, teamId, userId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.id.toLowerCase() === String(teamId).toLowerCase() && item.status === 'active');
+  if (!team) return { error: 'not-found' };
+  if (getMemberTeam(guildId, userId)) return { error: 'already-in-team' };
+  if (team.members.length >= team.maxMembers) return { error: 'full' };
+  team.members.push(userId); await saveStore(); return { team: { ...team, members: [...team.members] } };
+}
+export async function leaveTeam(guildId, teamId, userId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.id.toLowerCase() === String(teamId).toLowerCase() && item.status === 'active');
+  if (!team) return { error: 'not-found' };
+  if (team.ownerId === userId) return { error: 'owner-must-disband' };
+  if (!team.members.includes(userId)) return { error: 'not-member' };
+  team.members = team.members.filter(id => id !== userId); await saveStore(); return { team: { ...team, members: [...team.members] } };
+}
+export async function kickTeamMember(guildId, teamId, ownerId, memberId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.id.toLowerCase() === String(teamId).toLowerCase() && item.status === 'active');
+  if (!team) return { error: 'not-found' };
+  if (team.ownerId !== ownerId) return { error: 'not-owner' };
+  if (memberId === ownerId || !team.members.includes(memberId)) return { error: 'not-member' };
+  team.members = team.members.filter(id => id !== memberId); await saveStore(); return { team: { ...team, members: [...team.members] } };
+}
+export async function disbandTeam(guildId, teamId, ownerId) {
+  const team = state.teams.find(item => item.guildId === guildId && item.id.toLowerCase() === String(teamId).toLowerCase() && item.status === 'active');
+  if (!team) return { error: 'not-found' };
+  if (team.ownerId !== ownerId) return { error: 'not-owner' };
+  team.status = 'disbanded'; team.disbandedAt = new Date().toISOString(); await saveStore(); return { team: { ...team, members: [...team.members] } };
+}
+
+export function getTournaments(guildId, includeFinished = false) {
+  return state.tournaments.filter(item => item.guildId === guildId && (includeFinished || !['completed', 'cancelled'].includes(item.status))).map(item => ({ ...item, participants: [...item.participants], matches: item.matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null })) }));
+}
+export function getTournament(guildId, tournamentId) {
+  const item = state.tournaments.find(tournament => tournament.guildId === guildId && tournament.id.toLowerCase() === String(tournamentId).toLowerCase());
+  return item ? { ...item, participants: [...item.participants], matches: item.matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null })) } : null;
+}
+export async function createTournament(entry) {
+  if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 60 || typeof entry.game !== 'string' || entry.game.trim().length < 2 || entry.game.trim().length > 40 || ![4, 8, 16].includes(entry.size)) throw new Error('Tournament details are invalid. Choose 4, 8 or 16 players.');
+  const tournament = { id: 'CUP-' + crypto.randomUUID().slice(0, 6).toUpperCase(), guildId: entry.guildId, ownerId: entry.ownerId, name: entry.name.trim(), game: entry.game.trim(), size: entry.size, participants: [], matches: [], status: 'registration', createdAt: new Date().toISOString() };
+  state.tournaments.push(tournament); await saveStore(); return { ...tournament, participants: [], matches: [] };
+}
+export async function joinTournament(guildId, tournamentId, userId) {
+  const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
+  if (!tournament) return { error: 'not-found' };
+  if (tournament.status !== 'registration') return { error: 'registration-closed' };
+  if (tournament.participants.includes(userId)) return { error: 'already-joined' };
+  if (tournament.participants.length >= tournament.size) return { error: 'full' };
+  tournament.participants.push(userId);
+  if (tournament.participants.length === tournament.size) {
+    const rounds = Math.log2(tournament.size);
+    for (let round = 1; round <= rounds; round++) {
+      const count = tournament.size / (2 ** round);
+      for (let index = 0; index < count; index++) {
+        const previous = round === 1 ? null : tournament.matches.find(match => match.round === round - 1 && Math.floor((match.index - 1) / 2) === index);
+        tournament.matches.push({ id: 'R' + round + '-M' + (index + 1), round, index: index + 1, player1: round === 1 ? tournament.participants[index * 2] : null, player2: round === 1 ? tournament.participants[index * 2 + 1] : null, winnerId: null, pendingResult: null });
+      }
+    }
+    tournament.status = 'in_progress';
+  }
+  await saveStore(); return { tournament: getTournament(guildId, tournamentId) };
+}
+export async function leaveTournament(guildId, tournamentId, userId) {
+  const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
+  if (!tournament) return { error: 'not-found' };
+  if (tournament.status !== 'registration') return { error: 'registration-closed' };
+  if (!tournament.participants.includes(userId)) return { error: 'not-joined' };
+  tournament.participants = tournament.participants.filter(id => id !== userId); await saveStore(); return { tournament: getTournament(guildId, tournamentId) };
+}
+export async function reportTournamentResult(guildId, tournamentId, matchId, reporterId, winnerId) {
+  const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
+  if (!tournament) return { error: 'not-found' };
+  if (tournament.status !== 'in_progress') return { error: 'not-active' };
+  const match = tournament.matches.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
+  if (!match || ![match.player1, match.player2].includes(reporterId) || ![match.player1, match.player2].includes(winnerId)) return { error: 'invalid-match' };
+  if (match.winnerId) return { error: 'already-decided' };
+  if (match.pendingResult) return { error: 'pending-confirmation' };
+  match.pendingResult = { winnerId, reportedBy: reporterId, reportedAt: new Date().toISOString() };
+  await saveStore(); return { match: { ...match, pendingResult: { ...match.pendingResult } } };
+}
+export async function confirmTournamentResult(guildId, tournamentId, matchId, confirmerId) {
+  const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
+  if (!tournament) return { error: 'not-found' };
+  const match = tournament.matches.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
+  if (!match?.pendingResult) return { error: 'no-pending-result' };
+  const pending = match.pendingResult;
+  const opponent = [match.player1, match.player2].find(id => id && id !== pending.reportedBy);
+  if (confirmerId !== opponent) return { error: 'not-opponent' };
+  match.winnerId = pending.winnerId; match.pendingResult = null;
+  const nextRound = tournament.matches.find(item => item.round === match.round + 1 && item.index === Math.ceil(match.index / 2));
+  if (nextRound) {
+    if (match.index % 2 === 1) nextRound.player1 = match.winnerId;
+    else nextRound.player2 = match.winnerId;
+  } else {
+    tournament.status = 'completed'; tournament.winnerId = match.winnerId; tournament.completedAt = new Date().toISOString();
+  }
+  await saveStore(); return { tournament: getTournament(guildId, tournamentId), winnerId: match.winnerId };
+}
+export async function cancelTournament(guildId, tournamentId, actorId, canModerate = false) {
+  const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
+  if (!tournament) return { error: 'not-found' };
+  if (tournament.ownerId !== actorId && !canModerate) return { error: 'not-owner' };
+  if (tournament.status === 'completed' || tournament.status === 'cancelled') return { error: 'already-finished' };
+  tournament.status = 'cancelled'; tournament.cancelledAt = new Date().toISOString(); tournament.cancelledBy = actorId;
+  await saveStore(); return { tournament: getTournament(guildId, tournamentId) };
+}
+
 export function getGuildSettings(guildId) {
   const defaults = {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },

@@ -30,3 +30,32 @@ export function buildTournamentBracket(tournamentId, participants) {
   }
   return matches;
 }
+
+export function reportMatchResult(matches, matchId, reporterId, winnerId) {
+  const updated = matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null }));
+  const match = updated.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
+  if (!match || ![match.player1, match.player2].includes(reporterId) || ![match.player1, match.player2].includes(winnerId)) return { error: 'invalid-match' };
+  if (match.winnerId) return { error: 'already-decided' };
+  if (match.pendingResult) return { error: 'pending-confirmation' };
+  match.pendingResult = { winnerId, reportedBy: reporterId };
+  return { matches: updated, match: { ...match, pendingResult: { ...match.pendingResult } } };
+}
+
+export function confirmMatchResult(matches, matchId, confirmerId) {
+  const updated = matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null }));
+  const match = updated.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
+  if (!match?.pendingResult) return { error: 'no-pending-result' };
+  const opponent = [match.player1, match.player2].find(id => id && id !== match.pendingResult.reportedBy);
+  if (confirmerId !== opponent) return { error: 'not-opponent' };
+  match.winnerId = match.pendingResult.winnerId;
+  match.pendingResult = null;
+  const nextRound = updated.find(item => item.round === match.round + 1 && item.index === Math.ceil(match.index / 2));
+  const finalRound = Math.max(...updated.map(item => item.round));
+  if (nextRound) {
+    if (match.index % 2 === 1) nextRound.player1 = match.winnerId;
+    else nextRound.player2 = match.winnerId;
+  } else if (match.round !== finalRound) {
+    return { error: 'invalid-bracket' };
+  }
+  return { matches: updated, winnerId: match.winnerId, completed: match.round === finalRound };
+}

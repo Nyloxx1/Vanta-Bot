@@ -25,7 +25,7 @@ function teamEmbed(team, guild) {
       { name: 'Team ID', value: '`' + team.id + '`', inline: true },
       { name: 'Roster', value: team.members.length + '/' + team.maxMembers, inline: true },
       { name: 'Owner', value: '<@' + team.ownerId + '>', inline: true },
-      { name: 'Members', value: names.map((name, index) => (team.members[index] === team.ownerId ? '👑 ' : '• ') + name).join('\\n').slice(0, 1024) || 'No members.' },
+      { name: 'Members', value: names.map((name, index) => (team.members[index] === team.ownerId ? '👑 ' : '• ') + name).join('\n').slice(0, 1024) || 'No members.' },
     );
 }
 
@@ -42,7 +42,7 @@ export async function execute(interaction) {
     const teams = getTeams(interaction.guildId).slice(0, 10);
     if (!teams.length) return interaction.reply({ content: 'No teams have been created yet. Use /teams create to start one.', ephemeral: true });
     const lines = teams.map(team => '**[' + team.tag + '] ' + team.name + '** — ' + team.members.length + '/' + team.maxMembers + ' members · `' + team.id + '`');
-    return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x8b5cf6).setTitle('🛡️ Server teams').setDescription(lines.join('\\n'))], ephemeral: true });
+    return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x8b5cf6).setTitle('🛡️ Server teams').setDescription(lines.join('\n'))], ephemeral: true });
   }
   if (sub === 'view') {
     const team = getTeam(interaction.guildId, interaction.options.getString('id'));

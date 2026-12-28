@@ -7,9 +7,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -435,6 +435,50 @@ export async function addItem(guildId, userId, itemId, amount = 1) {
 export async function setPet(guildId, userId, pet) {
   account(guildId, userId).pet = pet;
   await saveStore();
+}
+
+export function getMemberProfile(guildId, userId) {
+  const key = guildId + ':' + userId;
+  const existing = state.profiles[key] ?? {};
+  return {
+    guildId,
+    userId,
+    bio: '',
+    favoriteGame: '',
+    platform: '',
+    title: '',
+    visibility: 'public',
+    createdAt: null,
+    updatedAt: null,
+    ...existing,
+  };
+}
+
+export async function updateMemberProfile(guildId, userId, patch) {
+  if (!guildId || !userId || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new Error('A profile update needs a guild, member and valid profile fields.');
+  }
+  const allowed = ['bio', 'favoriteGame', 'platform', 'title', 'visibility'];
+  const current = getMemberProfile(guildId, userId);
+  const next = { ...current };
+  for (const field of allowed) {
+    if (!Object.hasOwn(patch, field)) continue;
+    if (field === 'visibility') {
+      if (!['public', 'private'].includes(patch[field])) throw new Error('Profile visibility must be public or private.');
+      next[field] = patch[field];
+      continue;
+    }
+    if (typeof patch[field] !== 'string') throw new Error('Profile fields must be text.');
+    const limits = { bio: 250, favoriteGame: 40, platform: 40, title: 32 };
+    const value = patch[field].trim();
+    if (value.length > limits[field]) throw new Error(field + ' is too long (maximum ' + limits[field] + ' characters).');
+    next[field] = value;
+  }
+  next.createdAt = current.createdAt || new Date().toISOString();
+  next.updatedAt = new Date().toISOString();
+  state.profiles[guildId + ':' + userId] = next;
+  await saveStore();
+  return { ...next };
 }
 
 export function getXp(guildId, userId) {

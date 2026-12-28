@@ -325,6 +325,7 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 
 **Deliverables**
 - Member profiles, achievements, titles and badges.
+- Implemented in this slice: guild-scoped member profiles with editable bio, favourite game, platform and display title; public/private visibility; level milestone badges derived from existing XP.
 - Daily/weekly quests and seasonal progression.
 - Item rarity, crafting, trading and marketplace.
 - Economy ledger, atomic transfers, anti-duplication and admin adjustment audit.

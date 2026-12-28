@@ -52,6 +52,4 @@ export const AI_LIMITS = Object.freeze({
   maxKnowledgeLength: MAX_KNOWLEDGE_LENGTH,
   maxQuestionLength: MAX_QUESTION_LENGTH,
   maxOutputTokens: MAX_OUTPUT_TOKENS,
-  guildRequestsPerUtcDay: 20,
-  userRequestsPerUtcDay: 5,
 });

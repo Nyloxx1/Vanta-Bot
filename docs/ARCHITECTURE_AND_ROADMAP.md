@@ -599,3 +599,12 @@ Remaining control-plane work: secret-free configuration export/import with previ
 - Attribution is recorded only when exactly one invite counter increased. Concurrent/ambiguous, vanity, missing or otherwise unobservable uses are recorded as unknown rather than incorrectly credited.
 - Requires the Guild Invites gateway intent and Manage Server for invite reads. Configured log channel permissions are validated.
 - Added helper and store persistence tests plus `docs/INVITE_TRACKING.md`.
+
+
+## Stage 14 — Portable configuration backups
+
+- Added `/vanta export` to download a versioned JSON backup of registered portable settings.
+- Added `/vanta import file:<attachment>` with strict schema validation, a read-only diff, administrator-bound confirmation and five-minute expiry.
+- Imports apply in one store save and append per-setting audit entries; cross-field XP bounds are checked before writing.
+- Discord channel/role IDs and all member, economy, moderation, automation-run and server-content data are excluded from the portable configuration format.
+- Added deterministic tests for backup contents, schema/version validation, unsafe values and cross-setting constraints.

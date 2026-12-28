@@ -1,4 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { durationToMs, DURATION_UNIT_CHOICES } from '../lib/time-input.js';
 import {
   createScrim, getScrims, getScrim, acceptScrim, cancelScrim,
   reportScrimResult, confirmScrimResult, setScrimMessage,
@@ -10,7 +11,8 @@ export const data = new SlashCommandBuilder()
   .setDescription('Schedule and manage competitive team scrims.')
   .addSubcommand(s => s.setName('create').setDescription('Challenge another team to a scheduled scrim.')
     .addStringOption(o => o.setName('game').setDescription('Game being played').setRequired(true).setMinLength(2).setMaxLength(40))
-    .addStringOption(o => o.setName('starts_at').setDescription('ISO date/time including timezone').setRequired(true).setMaxLength(40))
+    .addIntegerOption(o => o.setName('starts_in').setDescription('How long from now the scrim starts (max 180 days)').setRequired(true).setMinValue(1).setMaxValue(259200))
+    .addStringOption(o => o.setName('starts_unit').setDescription('Time unit for starts_in').setRequired(true).addChoices(...DURATION_UNIT_CHOICES))
     .addStringOption(o => o.setName('format').setDescription('Match format').setRequired(true).addChoices({ name: 'Best of 1', value: 'BO1' }, { name: 'Best of 3', value: 'BO3' }, { name: 'Best of 5', value: 'BO5' })))
   .addSubcommand(s => s.setName('list').setDescription('List open and scheduled scrims.'))
   .addSubcommand(s => s.setName('view').setDescription('View scrim details.').addStringOption(o => o.setName('id').setDescription('Scrim ID').setRequired(true).setMaxLength(16)))
@@ -46,8 +48,9 @@ export async function execute(i) {
   if (action === 'create') {
     if (!team || team.ownerId !== i.user.id) return i.reply({ content: 'You must own a team to create a scrim. Use /teams create first.', ephemeral: true });
     if (!i.channel?.isTextBased()) return i.reply({ content: 'Create a scrim in a text channel.', ephemeral: true });
-    const startsAt = Date.parse(i.options.getString('starts_at', true));
-    if (!Number.isSafeInteger(startsAt) || startsAt <= Date.now()) return i.reply({ content: 'Enter a future ISO date/time including a timezone, for example 2027-01-10T18:00:00+08:00.', ephemeral: true });
+    const durationMs = durationToMs(i.options.getInteger('starts_in', true), i.options.getString('starts_unit', true), 180);
+    const startsAt = durationMs ? Date.now() + durationMs : NaN;
+    if (!Number.isSafeInteger(startsAt) || startsAt <= Date.now()) return i.reply({ content: 'Choose a valid start duration between 1 minute and 180 days.', ephemeral: true });
     const created = await createScrim({ guildId: i.guildId, ownerId: i.user.id, teamId: team.id, game: i.options.getString('game', true), startsAt, format: i.options.getString('format', true), channelId: i.channelId });
     if (created.error === 'team-busy') return i.reply({ content: 'Your team already has an open or scheduled scrim.', ephemeral: true });
     if (created.error) return i.reply({ content: 'Only your team owner can create a scrim.', ephemeral: true });

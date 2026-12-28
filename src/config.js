@@ -12,6 +12,4 @@ export const config = Object.freeze({
   guildId: process.env.DISCORD_GUILD_ID || null,
   nodeEnv: process.env.NODE_ENV || 'development',
   logLevel: process.env.LOG_LEVEL || 'info',
-  audiusApiKey: process.env.AUDIOUS_API_KEY || null,
-  ffmpegPath: process.env.FFMPEG_PATH || null,
 });

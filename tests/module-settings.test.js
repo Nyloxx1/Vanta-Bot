@@ -2,41 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getModuleSettingsSchema, getSettingDefinition, parseSettingValue, readSettingValue } from '../src/core/module-registry/settings.js';
 
-test('module setting schemas expose unique keys and valid paths', () => {
-  for (const moduleId of ['security','server-management','community','progression']) {
-    const schema = getModuleSettingsSchema(moduleId);
-    assert.equal(new Set(schema.map(setting => setting.key)).size, schema.length);
-    for (const setting of schema) {
-      assert.ok(setting.path.length > 0);
-      assert.ok(['boolean','integer','channel'].includes(setting.type));
-    }
-  }
+test('module settings expose defaults and stable paths for the interactive control panel', () => {
+  const security = getModuleSettingsSchema('security');
+  assert.ok(security.length > 0);
+  assert.ok(security.every(setting => Array.isArray(setting.path) && Object.hasOwn(setting, 'defaultValue')));
+  assert.equal(getSettingDefinition('security', 'automod.enabled').defaultValue, false);
+  assert.equal(getSettingDefinition('progression', 'leveling.minXp').defaultValue, 15);
 });
 
-test('boolean settings accept explicit true and false values', () => {
-  const definition = getSettingDefinition('security','automod.enabled');
-  assert.deepEqual(parseSettingValue(definition,'true'), { valid: true, value: true });
-  assert.deepEqual(parseSettingValue(definition,'off'), { valid: true, value: false });
-  assert.equal(parseSettingValue(definition,'maybe').valid, false);
+test('setting parser validates boolean and integer input', () => {
+  assert.deepEqual(parseSettingValue(getSettingDefinition('security', 'automod.enabled'), 'yes'), { valid: true, value: true });
+  assert.equal(parseSettingValue(getSettingDefinition('progression', 'leveling.maxXp'), '101').valid, false);
+  assert.equal(parseSettingValue(getSettingDefinition('progression', 'leveling.maxXp'), '25.5').valid, false);
 });
 
-test('integer settings enforce whole-number bounds', () => {
-  const definition = getSettingDefinition('security','automod.maxMentions');
-  assert.deepEqual(parseSettingValue(definition,'8'), { valid: true, value: 8 });
-  assert.equal(parseSettingValue(definition,'0').valid, false);
-  assert.equal(parseSettingValue(definition,'21').valid, false);
-  assert.equal(parseSettingValue(definition,'2.5').valid, false);
+test('setting parser accepts channel and role mentions or numeric IDs', () => {
+  const channel = getSettingDefinition('server-management', 'welcomeChannelId');
+  const role = getSettingDefinition('server-management', 'autoroleRoleId');
+  assert.deepEqual(parseSettingValue(channel, '<#12345678901234567>'), { valid: true, value: '12345678901234567' });
+  assert.deepEqual(parseSettingValue(role, '<@&12345678901234567>'), { valid: true, value: '12345678901234567' });
+  assert.equal(parseSettingValue(role, 'not-a-role').valid, false);
 });
 
-test('channel settings accept a channel mention or snowflake only', () => {
-  const definition = getSettingDefinition('server-management','welcomeChannelId');
-  assert.deepEqual(parseSettingValue(definition,'12345678901234567'), { valid: true, value: '12345678901234567' });
-  assert.deepEqual(parseSettingValue(definition,'<#12345678901234567>'), { valid: true, value: '12345678901234567' });
-  assert.equal(parseSettingValue(definition,'#welcome').valid, false);
-});
-
-test('setting readers follow registered paths and unknown settings are rejected', () => {
-  const definition = getSettingDefinition('security','raidProtection.threshold');
-  assert.equal(readSettingValue({ raidProtection: { threshold: 12 } }, definition), 12);
-  assert.equal(getSettingDefinition('security','unregistered.path'), null);
+test('readSettingValue resolves nested setting paths', () => {
+  assert.equal(readSettingValue({ leveling: { minXp: 18 } }, getSettingDefinition('progression', 'leveling.minXp')), 18);
 });

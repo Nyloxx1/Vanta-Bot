@@ -6,6 +6,7 @@ import * as c4 from './shop.js';
 import * as c5 from './buy.js';
 import * as c6 from './inventory.js';
 import * as c7 from './pet.js';
+import * as c8 from './history.js';
 import { createCommandGroup, executeGrouped, collectHandlers } from '../lib/command-groups.js';
 const entries = {
   balance: c0,
@@ -15,7 +16,8 @@ const entries = {
   shop: c4,
   buy: c5,
   inventory: c6,
-  pet: c7
+  pet: c7,
+  history: c8
 };
 export const data = createCommandGroup('economy', 'Manage coins, rewards, shops, inventory and pets.', Object.entries(entries));
 export const isCommandGroup = true;

@@ -551,7 +551,7 @@ Each item must have its own tests, documentation, module manifest/config schema,
 
 ## Stage 5 — Progression and personalisation (in progress)
 
-- Member profiles support editable bios, favourite games, platform, titles and public/private visibility.
+- Member profiles support editable bios, favourite games, platform, in-game usernames/player IDs, main rank, titles and public/private visibility.
 - Profile achievements unlock at configured level milestones and are shown on public profiles.
 - /quests provides daily and weekly challenges, tracks message/daily/work activity, and awards V-Coins once per completed quest through the economy ledger.
 - Reputation is available through /reputation give, view, leaderboard and privacy. Members can recognise one other member every 24 hours; the same giver/recipient pair is limited to once every 30 days. Reputation is server-scoped, private scores are excluded from public leaderboards, and profile cards show public reputation.
@@ -560,7 +560,16 @@ Each item must have its own tests, documentation, module manifest/config schema,
 
 ## Stage 6 — Gaming expansion (implemented in this slice)
 
-- LFG listings now support platform, region, rank, tags and automatic expiry; expired listings are hidden from open-list views and cannot accept new members.
+- LFG listings support platform, region, rank, tags and automatic expiry; listings publish in a configured channel with join/leave/close buttons and host DM notifications.
+- `/profile edit` includes gaming details: favourite game, platform, in-game username/player ID and main rank, alongside public/private profile controls.
 - `/teams` supports team creation, browsing, roster viewing, joining, leaving, owner-only member removal and owner-only disbanding. A member can belong to one active team per server.
 - `/tournament` supports 4/8/16-player registration, automatic single-elimination brackets, withdrawals before start, match reporting and opponent confirmation before a winner advances, plus host/staff cancellation.
-- Team, tournament and LFG data are persisted in the existing SQLite-backed state and scoped to each guild. No deployment is performed.
+- Team, tournament and LFG data are persisted in the existing SQLite-backed state and scoped to each guild.
+
+## Stage 7 — Community events (implemented in this slice)
+
+- `/event create` publishes an event post with Discord timestamp formatting and RSVP/leave buttons.
+- Events support unlimited or capped attendance; once full, new RSVPs enter a waitlist and are promoted in order when a confirmed attendee leaves.
+- Event hosts and staff can cancel events. Members with Manage Events or Manage Server can record attendance for registered attendees.
+- Optional reminders are persisted and delivered by the background scheduler; scheduled events automatically transition to completed when their start time arrives.
+- Event records, RSVP lists, waitlists, reminders and attendance are persisted in the SQLite-backed app state and isolated by guild. No deployment is performed.

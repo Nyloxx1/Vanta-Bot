@@ -13,6 +13,7 @@ test('joining requires an open post, an empty slot and no existing membership', 
   assert.equal(canJoinLfgPost(base, 'host'), false);
   assert.equal(canJoinLfgPost({ ...base, players: ['a', 'b', 'c'] }, 'new'), false);
   assert.equal(canJoinLfgPost({ ...base, status: 'closed' }, 'new'), false);
+  assert.equal(canJoinLfgPost({ ...base, expiresAt: 1000 }, 'new', 1000), false);
 });
 
 test('LFG expiry is inclusive at the expiry instant', async () => {

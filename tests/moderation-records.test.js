@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canRemoveModeratorNote, filterModerationCases } from '../src/lib/moderation-records.js';
+import { canRemoveModeratorNote, filterModerationCases, softDeleteModeratorNote } from '../src/lib/moderation-records.js';
 
 test('moderator note removal is limited to its author or a Manage Server moderator', () => {
   const note = { moderatorId: 'staff-a' };
@@ -20,4 +20,13 @@ test('moderation case filters are guild-input scoped, composable and newest firs
   assert.deepEqual(filterModerationCases(rows, { userId: 'u1' }).map(x => x.caseId), ['CASE-CCCC3333', 'CASE-AAAA1111']);
   assert.deepEqual(filterModerationCases(rows, { moderatorId: 'm1', search: 'spam' }).map(x => x.caseId), ['CASE-BBBB2222', 'CASE-AAAA1111']);
   assert.deepEqual(filterModerationCases(rows, { caseId: 'case-bbbb2222', type: 'BAN' }).map(x => x.caseId), ['CASE-BBBB2222']);
+});
+
+test('soft-deleting a note preserves its content and records who removed it', () => {
+  const note = { id: 'NOTE-ABCD1234', moderatorId: 'staff-a', note: 'Private context' };
+  const result = softDeleteModeratorNote(note, 'staff-a', false, '2026-12-28T00:00:00.000Z');
+  assert.deepEqual(result, { noteId: 'NOTE-ABCD1234', deletedAt: '2026-12-28T00:00:00.000Z' });
+  assert.equal(note.note, 'Private context');
+  assert.equal(note.deletedBy, 'staff-a');
+  assert.equal(softDeleteModeratorNote(note, 'staff-a').error, 'not-found');
 });

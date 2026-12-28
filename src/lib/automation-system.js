@@ -1,10 +1,12 @@
 export const AUTOMATION_TRIGGERS = Object.freeze(['keyword', 'member_join', 'scheduled']);
 export const AUTOMATION_ACTIONS = Object.freeze(['send_message']);
 export const MAX_AUTOMATIONS_PER_GUILD = 25;
+export const MAX_AUTOMATION_RUNS_PER_GUILD_HOUR = 100;
 export const AUTOMATION_COOLDOWN_MS = 15_000;
 
 export function validateAutomationWorkflow(input, now = Date.now()) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, reason: 'invalid' };
+  if (typeof input.guildId !== 'string' || !input.guildId || typeof input.ownerId !== 'string' || !input.ownerId) return { ok: false, reason: 'owner' };
   if (!AUTOMATION_TRIGGERS.includes(input.triggerType)) return { ok: false, reason: 'trigger' };
   if (input.actionType !== 'send_message') return { ok: false, reason: 'action' };
   if (typeof input.channelId !== 'string' || !/^\d{17,20}$/.test(input.channelId)) return { ok: false, reason: 'channel' };

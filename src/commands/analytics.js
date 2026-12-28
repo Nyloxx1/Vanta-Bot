@@ -5,6 +5,7 @@ import {
   getGuildAnalyticsRetention,
   setGuildAnalyticsRetention,
   purgeGuildAnalytics,
+  getGuildSettings,
 } from '../lib/store.js';
 import { calculateServerHealthScore, validateAnalyticsRetention } from '../lib/analytics-system.js';
 
@@ -66,7 +67,7 @@ export async function execute(interaction) {
 
   await interaction.deferReply({ ephemeral: true });
   const guild = interaction.guild;
-  const settings = (await import('../lib/store.js')).getGuildSettings(guild.id);
+  const settings = getGuildSettings(guild.id);
   const audit = auditGuild(guild, settings);
   const bot = guild.members.me || await guild.members.fetchMe().catch(() => null);
   const required = [

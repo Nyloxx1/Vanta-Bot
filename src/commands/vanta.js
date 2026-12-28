@@ -9,6 +9,7 @@ import { getModuleSettingsSchema, getSettingDefinition, parseSettingValue, readS
 import { getGuildModuleStates, getGuildSettings, setGuildModuleSetting, getModuleSettingHistory } from '../lib/store.js';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { randomUUID } from 'node:crypto';
+import { getSetupWizardItems } from '../lib/setup-wizard.js';
 import { createConfigurationBackup, parseConfigurationBackup, buildConfigurationImportPreview } from '../lib/configuration-backup.js';
 import { applyGuildConfigurationImport } from '../lib/store.js';
 
@@ -16,7 +17,7 @@ export const data = new SlashCommandBuilder()
   .setName('vanta')
   .setDescription('Configure, inspect and manage VANTA from Discord.')
   .addSubcommand(s => s.setName('overview').setDescription('Show VANTA status and server configuration overview.'))
-  .addSubcommand(s => s.setName('setup').setDescription('Open the guided VANTA setup checklist.'))
+  .addSubcommand(s => s.setName('setup').setDescription('Open the interactive VANTA server setup wizard.'))
   .addSubcommand(s => s.setName('panel').setDescription('Open interactive module settings.'))
   .addSubcommand(s => s.setName('modules').setDescription('View VANTA modules and whether they are enabled.'))
   .addSubcommand(s => s.setName('settings').setDescription('View the available settings for a module.').addStringOption(o => o.setName('module').setDescription('Module to inspect').setRequired(true).setAutocomplete(true)))
@@ -47,6 +48,29 @@ function valueLabel(value, type) {
   return String(value);
 }
 function moduleById(id) { return listModules().find(module => module.id === id) ?? null; }
+
+function setupPanel(guildId) {
+  const items = getSetupWizardItems(getGuildSettings(guildId));
+  const configured = items.filter(item => item.configured).length;
+  const menu = new StringSelectMenuBuilder().setCustomId('vanta:vanta:setup-select')
+    .setPlaceholder('Choose a setup item')
+    .addOptions(items.map(item => ({
+      label: item.label,
+      value: item.moduleId + '|' + item.key,
+      description: item.description.slice(0, 100),
+    })));
+  const close = new ButtonBuilder().setCustomId('vanta:vanta:setup-close')
+    .setLabel('Close setup').setStyle(ButtonStyle.Secondary);
+  return {
+    embeds: [new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Server setup')
+      .setDescription('Configure VANTA’s main server destinations and roles. Choose an item below to open the correct Discord picker. Nothing changes until you select and save a value.')
+      .addFields(
+        { name: 'Progress', value: configured + ' / ' + items.length + ' configured', inline: true },
+        { name: 'Checklist', value: items.map(item => (item.configured ? '✅ ' : '⬜ ') + '**' + item.label + '**' + (item.configured ? ' — configured' : ' — needs setup')).join('\\n') },
+      ).setFooter({ text: 'All changes are server-specific and recorded in configuration history.' })],
+    components: [new ActionRowBuilder().addComponents(menu), new ActionRowBuilder().addComponents(close)],
+  };
+}
 
 function mainPanel() {
   const modules = listModules().filter(module => getModuleSettingsSchema(module.id).length);
@@ -150,40 +174,20 @@ export async function execute(i, client) {
       ).setFooter({ text: 'Configuration changes are permission-checked and recorded.' });
     return i.reply({ embeds: [embed], ephemeral: true });
   }
-  if (sub === 'setup') {
-    const settings = getGuildSettings(i.guildId);
-    const checks = [
-      ['Welcome channel', settings.welcomeChannelId],
-      ['Moderation log channel', settings.logChannelId],
-      ['Suggestions channel', settings.suggestionsChannelId],
-      ['Birthday channel', settings.birthdayChannelId],
-      ['Autorole', settings.autoroleRoleId],
-    ];
-    const completed = checks.filter(([, value]) => Boolean(value)).length;
-    return i.reply({
-      embeds: [new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Setup checklist')
-        .setDescription('Configure VANTA step by step. Nothing is changed by opening this checklist.')
-        .addFields(
-          { name: 'Progress', value: completed + ' / ' + checks.length + ' configured' },
-          { name: 'Checklist', value: checks.map(([label, value]) => (value ? '✅ ' : '⬜ ') + label + (value ? ' — configured' : ' — not set')).join('\n') },
-          { name: 'Next step', value: 'Open /vanta panel and choose a module. Use /configure setup for the separate verification permission wizard.' },
-        )],
-      ephemeral: true,
-    });
-  }
+  if (sub === 'setup') return i.reply({ ...setupPanel(i.guildId), ephemeral: true });
   if (sub === 'panel') return i.reply({ ...mainPanel(), ephemeral: true });
   if (sub === 'help') {
     return i.reply({ embeds: [new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Control centre help')
       .setDescription('Manage VANTA inside Discord — no dashboard required.')
       .addFields(
         { name: '/vanta overview', value: 'Quick status and enabled module count.' },
-        { name: '/vanta setup', value: 'Guided checklist for the main server settings.' },
+        { name: '/vanta setup', value: 'Interactive setup wizard for welcome, logs, verification, applications, confessions and community channels/roles.' },
         { name: '/vanta panel', value: 'Interactive module and setting picker with reset controls.' },
         { name: '/vanta modules', value: 'See enabled modules.' },
         { name: '/vanta settings', value: 'Read the registered settings for a module.' },
         { name: '/vanta config', value: 'Change one setting directly using validated input.' },
         { name: '/vanta history', value: 'Review who changed settings and when.' },
-        { name: '/vanta diagnose', value: 'Check database connectivity and bot permissions.' },
+        { name: '/vanta diagnose', value: 'Check database integrity, gateway, module configuration coverage, setup progress and bot permissions.' },
         { name: '/vanta search', value: 'Find a VANTA command by name.' },
         { name: '/vanta export', value: 'Download a portable JSON backup of registered boolean and numeric settings.' },
         { name: '/vanta import', value: 'Upload a backup, review its changes, then explicitly confirm or cancel the import.' },
@@ -277,19 +281,32 @@ export async function execute(i, client) {
   }
   if (sub === 'diagnose') {
     let dbOk = false;
-    try { dbOk = Boolean(getDatabase().prepare('SELECT 1 AS ok').get()?.ok); } catch {}
+    let integrity = 'Unavailable';
+    try {
+      const database = getDatabase();
+      dbOk = Boolean(database.prepare('SELECT 1 AS ok').get()?.ok);
+      integrity = database.prepare('PRAGMA quick_check').get()?.quick_check ?? 'Unknown';
+    } catch {}
+    const modules = listModules();
     const states = getGuildModuleStates(i.guildId);
-    const enabled = listModules().filter(module => module.alwaysEnabled || (states[module.id] ?? module.defaultEnabled)).length;
+    const enabled = modules.filter(module => module.alwaysEnabled || (states[module.id] ?? module.defaultEnabled)).length;
+    const configuredModules = modules.filter(module => getModuleSettingsSchema(module.id).length > 0).length;
+    const setupItems = getSetupWizardItems(getGuildSettings(i.guildId));
+    const setupComplete = setupItems.filter(item => item.configured).length;
     const botMember = i.guild.members.me ?? await i.guild.members.fetchMe().catch(() => null);
     const required = ['ViewChannel','SendMessages','EmbedLinks','ReadMessageHistory'];
     const missing = required.filter(permission => !botMember?.permissions.has(PermissionFlagsBits[permission]));
     const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('VANTA • Diagnostics')
       .addFields(
-        { name: 'Database', value: dbOk ? 'Connected' : 'Unavailable', inline: true },
-        { name: 'Gateway ping', value: Math.round(client.ws.ping) + ' ms', inline: true },
-        { name: 'Modules', value: enabled + ' / ' + listModules().length + ' enabled', inline: true },
+        { name: 'Database connection', value: dbOk ? 'Connected' : 'Unavailable', inline: true },
+        { name: 'Database integrity', value: integrity === 'ok' ? 'Healthy' : String(integrity), inline: true },
+        { name: 'Gateway ping', value: Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) + ' ms' : 'Not connected', inline: true },
+        { name: 'Modules', value: enabled + ' / ' + modules.length + ' enabled', inline: true },
+        { name: 'Settings schemas', value: configuredModules + ' / ' + modules.length + ' modules have registered settings', inline: true },
+        { name: 'Server setup', value: setupComplete + ' / ' + setupItems.length + ' items configured', inline: true },
         { name: 'Bot permissions', value: missing.length ? 'Missing: ' + missing.join(', ') : 'Required basic permissions available' },
-      );
+      )
+      .setFooter({ text: 'Run /vanta setup to configure server destinations and roles.' });
     return i.reply({ embeds: [embed], ephemeral: true });
   }
   if (sub === 'search') {

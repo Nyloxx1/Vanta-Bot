@@ -6,13 +6,14 @@ import { hasBypassRole } from './lib/moderation-insights.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin, recordMemberMilestoneJoin, getDueMemberAnniversaries, markMemberAnniversaryAnnounced, removeMemberMilestoneMember } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin, recordMemberMilestoneJoin, getDueMemberAnniversaries, markMemberAnniversaryAnnounced, removeMemberMilestoneMember, getCustomCommand } from './lib/store.js';
 import { matchesAutomationTrigger } from './lib/automation-system.js';
 import { normalizeInviteSnapshot, detectUsedInvite } from './lib/invite-tracking.js';
 import { recordGuildActivity, purgeExpiredGuildAnalytics } from './lib/store.js';
 import { getModuleForCommand, getModule, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
+import { renderCustomCommand } from './lib/custom-commands.js';
 
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
@@ -215,6 +216,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || !message.member) return;
+  const customInput = message.content.trim().match(/^!([a-z][a-z0-9_-]{1,23})$/i);
+  if (customInput) {
+    const customCommand = getCustomCommand(message.guild.id, customInput[1]);
+    if (customCommand) {
+      const response = renderCustomCommand(customCommand.response, {
+        user: '<@' + message.author.id + '>',
+        username: message.member.displayName || message.author.username,
+        server: message.guild.name,
+        channel: '<#' + message.channel.id + '>',
+        member_count: String(message.guild.memberCount),
+      });
+      await message.reply({ content: response, allowedMentions: { parse: [] } }).catch(error => logger.warn('Custom command response failed', { guildId: message.guild.id, command: customCommand.name, error: error.message }));
+      return;
+    }
+  }
   const typoInput = message.content.trim().match(/^!([a-z0-9_-]{2,32})$/i);
   if (typoInput) {
     const typed = typoInput[1].toLowerCase();

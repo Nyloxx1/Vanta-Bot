@@ -492,7 +492,7 @@ This section records the complete expansion requested for VANTA. It is an implem
 |---|---|
 | Member profiles | Optional profile bio, favourite games, platform, achievements and selected display preferences with privacy controls. |
 | Achievements and badges | Server-scoped achievement definitions, unlock criteria and idempotent awards. |
-| Reputation | Member-to-member endorsements with cooldowns, abuse limits and opt-out/moderation controls. |
+| Reputation | Member-to-member endorsements with cooldowns, abuse limits and opt-out/moderation controls. Implemented: /reputation give, view, leaderboard and privacy; one endorsement per giver every 24 hours, the same giver/recipient pair every 30 days, server-scoped storage, private leaderboard opt-out and profile score display. |
 | Quests and challenges | Daily/weekly goals, seasonal progression and rewards with durable jobs and duplicate-reward protection. |
 
 ### 12.6 Optional AI
@@ -547,3 +547,12 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - `/confession setup` configures a private review queue and a separate public channel. `/confession submit` stores the submitter identity for authorised staff only; the public post contains no submitter identity and is published only after staff approval.
 - Application and confession records are persisted in the existing SQLite-backed store and scoped to their guild. Review actions are restricted to the configured staff role or Manage Server.
 - Remaining Stage 3 work: starboard, opt-in social feed, invite attribution, member milestones and community challenges; add full restart/recovery and privacy tests before closing the stage.
+
+
+## Stage 5 — Progression and personalisation (in progress)
+
+- Member profiles support editable bios, favourite games, platform, titles and public/private visibility.
+- Profile achievements unlock at configured level milestones and are shown on public profiles.
+- /quests provides daily and weekly challenges, tracks message/daily/work activity, and awards V-Coins once per completed quest through the economy ledger.
+- Reputation is available through /reputation give, view, leaderboard and privacy. Members can recognise one other member every 24 hours; the same giver/recipient pair is limited to once every 30 days. Reputation is server-scoped, private scores are excluded from public leaderboards, and profile cards show public reputation.
+- Remaining Stage 5 work: seasonal progression, additional achievement categories and moderation tools for handling abusive reputation endorsements.

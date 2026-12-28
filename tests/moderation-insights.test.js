@@ -17,7 +17,7 @@ test('moderator statistics are time-bounded and deterministically grouped', () =
   const rows = buildModeratorStats([
     { moderatorId: 'mod-b', type: 'WARN', createdAt: '2026-12-27T10:00:00.000Z' },
     { moderatorId: 'mod-a', type: 'BAN', createdAt: '2026-12-26T10:00:00.000Z' },
-    { moderatorId: 'mod-b', type: 'WARN', createdAt: '2026-12-20T10:00:00.000Z' },
+    { moderatorId: 'mod-b', type: 'WARN', createdAt: '2026-12-22T10:00:00.000Z' },
     { moderatorId: 'mod-old', type: 'KICK', createdAt: '2026-11-01T10:00:00.000Z' },
     { moderatorId: 'mod-future', type: 'BAN', createdAt: '2026-12-29T10:00:00.000Z' },
   ], now, 7);

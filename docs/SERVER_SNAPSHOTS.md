@@ -22,3 +22,10 @@ Snapshots are scoped to the guild that created them. Each guild can keep up to f
 - Managed/integration roles and the @everyone role are not captured as ordinary roles.
 - This stage is backup capture and inspection only. It does not restore or recreate server objects.
 - Restore will be a separate preview-and-confirm workflow with permission and hierarchy checks; it must not blindly delete existing channels or roles.
+
+
+## Restore preview
+
+Use `/snapshot preview name:<snapshot>` to compare a saved snapshot with the current server. The preview lists missing and changed roles/channels, including permission-overwrite differences, and identifies extra current objects that would be preserved.
+
+This command is strictly read-only. It does not create, edit, reorder or delete Discord objects. Cross-server snapshots are rejected. The current release intentionally stops at a diff preview; applying a restore will require a separate explicit-confirmation workflow with permission/hierarchy preflight and rollback handling.

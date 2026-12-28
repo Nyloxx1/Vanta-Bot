@@ -4,7 +4,6 @@ import { addModeratorNote, getModeratorNotes, removeModeratorNote } from '../lib
 export const data = new SlashCommandBuilder()
   .setName('modnote')
   .setDescription('Store private staff notes about a member.')
-  .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers | PermissionFlagsBits.ManageGuild)
   .addSubcommand(s => s.setName('add').setDescription('Add a private moderator note.')
     .addUserOption(o => o.setName('user').setDescription('Member the note is about').setRequired(true))
     .addStringOption(o => o.setName('note').setDescription('Private staff-only note').setRequired(true).setMaxLength(1000)))
@@ -15,9 +14,11 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction) {
   if (!interaction.guild) return interaction.reply({ content: 'Moderator notes are only available inside a server.', ephemeral: true });
+  const canModerate = interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers) === true;
+  const canManageGuild = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) === true;
+  if (!canModerate && !canManageGuild) return interaction.reply({ content: 'You need Moderate Members or Manage Server to use moderator notes.', ephemeral: true });
   const sub = interaction.options.getSubcommand();
   if (sub === 'remove') {
-    const canManageGuild = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) === true;
     const result = await removeModeratorNote(interaction.guildId, interaction.options.getString('note_id').trim(), interaction.user.id, canManageGuild);
     if (result.error === 'not-authorized') return interaction.reply({ content: 'You can only remove notes you authored. Manage Server is required to remove another moderator’s note.', ephemeral: true });
     if (result.error) return interaction.reply({ content: 'That active note could not be found in this server.', ephemeral: true });

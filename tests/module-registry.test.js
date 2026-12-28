@@ -14,6 +14,7 @@ test('known commands resolve to their module and unknown commands stay in core',
   assert.equal(getModuleForCommand('ban'), 'moderation');
   assert.equal(getModuleForCommand('automod'), 'security');
   assert.equal(getModuleForCommand('daily'), 'economy');
+  assert.equal(getModuleForCommand('profile'), 'progression');
   assert.equal(getModuleForCommand('modules'), 'core');
   assert.equal(getModuleForCommand('unknown-command'), null);
 });

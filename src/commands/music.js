@@ -36,7 +36,7 @@ export async function execute(interaction) {
       const query = interaction.options.getString('query').trim();
       let track;
       if (query.startsWith('audius:')) track = await getAudiusTrack(query.slice(7));
-      else if (/^https?:\\/\\//i.test(query)) track = await resolveAudiusTrack(query);
+      else if (/^https?:\/\//i.test(query)) track = await resolveAudiusTrack(query);
       else track = (await searchAudiusTracks(query, 1))[0];
       if (!track) return interaction.editReply({ content: 'I could not find a streamable track for that search. Try /music search.' });
       const { position } = await enqueueTrack(interaction, track);
@@ -49,7 +49,7 @@ export async function execute(interaction) {
       const tracks = await searchAudiusTracks(interaction.options.getString('query'), 8);
       if (!tracks.length) return interaction.editReply({ content: 'No streamable tracks found. Try another search.' });
       const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('🎵 Audius search results')
-        .setDescription(tracks.map((track, index) => trackLine(track, index) + '\\n/music play query:audius:' + track.id).join('\\n\\n'))
+        .setDescription(tracks.map((track, index) => trackLine(track, index)).join('\n\n'))
         .setFooter({ text: 'Use /music play autocomplete to choose a result.' });
       return interaction.editReply({ embeds: [embed] });
     } catch (error) { return interaction.editReply({ content: '❌ ' + error.message }); }
@@ -59,13 +59,13 @@ export async function execute(interaction) {
     if (!session?.current && !session?.queue.length) return interaction.reply({ content: 'The music queue is empty.', ephemeral: true });
     const upcoming = session.queue.slice(0, 10);
     const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('🎶 VANTA Music queue')
-      .setDescription((session.current ? '**Now playing**\\n' + trackLine(session.current, 0) : 'Nothing is playing.') + (upcoming.length ? '\\n\\n**Up next**\\n' + upcoming.map((track, index) => trackLine(track, index)).join('\\n') : '\\n\\nNo upcoming tracks.'))
+      .setDescription((session.current ? '**Now playing**\n' + trackLine(session.current, 0) : 'Nothing is playing.') + (upcoming.length ? '\n\n**Up next**\n' + upcoming.map((track, index) => trackLine(track, index)).join('\n') : '\n\nNo upcoming tracks.'))
       .addFields({ name: 'Upcoming tracks', value: String(session.queue.length), inline: true }, { name: 'Repeat', value: session.repeat, inline: true }, { name: 'Volume', value: session.volume + '%', inline: true });
     return interaction.reply({ embeds: [embed], ephemeral: true });
   }
   if (sub === 'nowplaying') {
     if (!session?.current) return interaction.reply({ content: 'Nothing is currently playing.', ephemeral: true });
-    const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('🎵 Now playing').setDescription('**' + session.current.title + '**\\n' + session.current.artist).addFields({ name: 'Duration', value: formatDuration(session.current.duration), inline: true }, { name: 'Repeat', value: session.repeat, inline: true });
+    const embed = new EmbedBuilder().setColor(0x9B6DFF).setTitle('🎵 Now playing').setDescription('**' + session.current.title + '**\n' + session.current.artist).addFields({ name: 'Duration', value: formatDuration(session.current.duration), inline: true }, { name: 'Repeat', value: session.repeat, inline: true });
     if (session.current.permalink) embed.setURL(session.current.permalink);
     return interaction.reply({ embeds: [embed] });
   }

@@ -368,14 +368,18 @@ Each stage should be a separate PR or a small set of tightly related PRs. Do not
 
 ### Stage 9 — Analytics and advanced integrations
 
-**Deliverables**
-- Privacy-aware activity aggregates and server health scoring.
-- Retention controls and configurable data deletion.
-- External integration adapters and a documented, permission-scoped API only if a real use case requires it.
-- Optional AI provider module, quotas, human-review flow and fallback behaviour.
-- Operational status and diagnostics.
+**Implemented in this slice**
+- Opt-in, guild-scoped daily aggregates for non-bot member messages and member joins. Message content, channel IDs and member identities are not stored in analytics.
+- `/analytics overview` reports 7/30-day aggregates; `/analytics retention` configures 7–90 day retention (30-day default); `/analytics purge` deletes expired records after explicit confirmation.
+- A daily background cleanup enforces each guild's retention setting. Analytics is disabled by default and can be enabled per guild through `/modules`.
+- `/analytics health` provides a configuration health score based on key bot permissions and existing server-configuration warnings.
+- No external provider or AI service is contacted. See `docs/ANALYTICS.md`.
 
-**Exit criteria:** Analytics retention is configurable; external providers can be disabled cleanly; API access is authenticated, rate-limited and scoped; AI is off by default.
+**Remaining Stage 9 work**
+- Add optional external integration adapters only when a concrete provider/use case is selected.
+- Add optional AI provider interfaces, quotas and human-review flow only after a provider is explicitly configured.
+
+**Exit criteria for this slice:** Aggregates are guild-scoped; collection is opt-in; retention is configurable and automatically enforced; manual purge requires confirmation; tests cover retention bounds and health-score behaviour.
 
 ## 9. Testing and quality gates
 
@@ -573,3 +577,25 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Event hosts and staff can cancel events. Members with Manage Events or Manage Server can record attendance for registered attendees.
 - Optional reminders are persisted and delivered by the background scheduler; scheduled events automatically transition to completed when their start time arrives.
 - Event records, RSVP lists, waitlists, reminders and attendance are persisted in the SQLite-backed app state and isolated by guild. No deployment is performed.
+
+
+## Expansion sequence 1 — Control-plane foundation (Stage 10, first slice)
+
+- Expanded the shared module settings schema with explicit defaults, setting types, validation bounds and paths.
+- Added `/vanta panel`, an ephemeral Discord-native module/settings picker with modals for boolean/integer settings and native channel/role pickers.
+- Added reset-to-default controls; reset and edits are saved through the existing audited settings service.
+- Added `/vanta setup` as a read-only guided checklist and `/vanta help` for contextual command guidance.
+- Channel configuration checks the selected channel and VANTA's View Channel/Send Messages permissions. Role configuration rejects managed/everyone roles and roles at or above VANTA's highest role.
+- Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
+
+Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.
+
+
+## Stage 11 — Community invite attribution
+
+- Added guild-scoped invite tracking with persisted inviter totals and idempotent member-join records.
+- Added `/invites setup`, `disable`, `sync`, `leaderboard` and `user`.
+- Seeded invite-use snapshots at startup and on explicit sync; member joins compare invite counters.
+- Attribution is recorded only when exactly one invite counter increased. Concurrent/ambiguous, vanity, missing or otherwise unobservable uses are recorded as unknown rather than incorrectly credited.
+- Requires the Guild Invites gateway intent and Manage Server for invite reads. Configured log channel permissions are validated.
+- Added helper and store persistence tests plus `docs/INVITE_TRACKING.md`.

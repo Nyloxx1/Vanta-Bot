@@ -2,12 +2,15 @@ import { Client, Collection, Events, GatewayIntentBits, Partials, AuditLogEvent,
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
+import { hasBypassRole } from './lib/moderation-insights.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin } from './lib/store.js';
 import { matchesAutomationTrigger } from './lib/automation-system.js';
-import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
+import { normalizeInviteSnapshot, detectUsedInvite } from './lib/invite-tracking.js';
+import { recordGuildActivity, purgeExpiredGuildAnalytics } from './lib/store.js';
+import { getModuleForCommand, getModule, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
 
@@ -18,9 +21,11 @@ const client = new Client({ intents: [
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildVoiceStates,
   GatewayIntentBits.GuildModeration,
+  GatewayIntentBits.GuildInvites,
   GatewayIntentBits.GuildMessageReactions,
 ], partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User] });
 client.commands = new Collection();
+client.inviteCache = new Map();
 client.commandHandlers = new Collection();
 const recentMessages = new Map();
 const xpCooldown = new Map();
@@ -30,6 +35,10 @@ const raidAlertCooldown = new Map();
 const antiNukeEvents = new Map();
 const antiNukeAlertCooldown = new Map();
 const threatAlertCooldown = new Map();
+
+function isModuleEnabled(guildId, moduleId) {
+  return isGuildModuleEnabled(guildId, moduleId, getModule(moduleId)?.defaultEnabled ?? true);
+}
 
 async function loadCommands() {
   const files = (await readdir(new URL('./commands/', import.meta.url))).filter((file) => file.endsWith('.js'));
@@ -100,13 +109,23 @@ client.once(Events.ClientReady, (readyClient) => {
   logger.info('VANTA is online', { tag: readyClient.user.tag, guilds: readyClient.guilds.cache.size, commands: client.commands.size });
 });
 
+client.once(Events.ClientReady, async (readyClient) => {
+  for (const guild of readyClient.guilds.cache.values()) {
+    if (!getInviteTrackingSettings(guild.id).enabled) continue;
+    const bot = guild.members.me ?? await guild.members.fetchMe().catch(() => null);
+    if (!bot?.permissions.has('ManageGuild')) continue;
+    const invites = await guild.invites.fetch().catch(() => null);
+    if (invites) client.inviteCache.set(guild.id, normalizeInviteSnapshot(invites));
+  }
+});
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && interaction.customId.startsWith('vanta:')) {
     const commandName = interaction.customId.split(':')[1];
     const componentCommand = client.commandHandlers.get(commandName) || client.commands.get(commandName);
     const moduleId = getModuleForCommand(commandName);
     if (!moduleId) return interaction.reply({ content: 'This VANTA interaction is not registered to a module. Please run the related command again.', ephemeral: true });
-    if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
+    if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isModuleEnabled(interaction.guildId, moduleId)) {
       return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
     }
     enforcePublicResponseChannels(interaction, getGuildSettings(interaction.guildId).commandPermissions);
@@ -125,7 +144,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   if (interaction.isButton() && interaction.customId === 'vanta_verify') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
-    if (!isGuildModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
+    if (!isModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
     const settings = getGuildSettings(interaction.guildId);
     if (!settings.verificationRoleId) return interaction.reply({ content: 'Verification is not configured yet. Ask a server administrator.', ephemeral: true });
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
@@ -144,7 +163,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   if (interaction.isModalSubmit() && interaction.customId === 'vanta_verify_captcha') {
     if (!interaction.guild) return interaction.reply({ content: 'Verification only works inside a server.', ephemeral: true });
-    if (!isGuildModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
+    if (!isModuleEnabled(interaction.guildId, 'server-management')) return interaction.reply({ content: 'Server-management features are disabled in this server.', ephemeral: true });
     const key = interaction.guildId + ':' + interaction.user.id;
     const challenge = verificationChallenges.get(key);
     verificationChallenges.delete(key);
@@ -178,7 +197,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!command) return interaction.reply({ content: 'That command is not available yet.', ephemeral: true });
   const moduleId = getModuleForCommand(interaction.commandName);
   if (!moduleId) return interaction.reply({ content: 'This command is not assigned to a VANTA module yet.', ephemeral: true });
-  if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isGuildModuleEnabled(interaction.guildId, moduleId)) {
+  if (interaction.guildId && !isAlwaysEnabled(moduleId) && !isModuleEnabled(interaction.guildId, moduleId)) {
     return interaction.reply({ content: 'This VANTA module is disabled in this server. Ask a server administrator to enable it with /modules.', ephemeral: true });
   }
   const permissionResult = checkCommandPermission(interaction, getGuildSettings(interaction.guildId).commandPermissions);
@@ -208,7 +227,7 @@ client.on(Events.MessageCreate, async (message) => {
   const settings = guildSettings.automod;
   const canBypassAutomod = message.member.permissions.has('ManageMessages') || message.member.permissions.has('Administrator');
   const massMention = guildSettings.massMentionProtection;
-  if (isGuildModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
+  if (isModuleEnabled(message.guild.id, 'security') && massMention.enabled && !canBypassAutomod) {
     const hasEveryone = message.mentions.everyone && /@everyone\b/i.test(message.content);
     const hasHere = message.mentions.everyone && /@here\b/i.test(message.content);
     const userMentionCount = [...message.content.matchAll(/<@!?(\d+)>/g)].filter(match => message.mentions.users.has(match[1])).length;
@@ -226,7 +245,7 @@ client.on(Events.MessageCreate, async (message) => {
       return;
     }
   }
-  if (settings.enabled && isGuildModuleEnabled(message.guild.id, 'security') && !canBypassAutomod) {
+  if (settings.enabled && isModuleEnabled(message.guild.id, 'security') && !canBypassAutomod) {
     const content = message.content.toLowerCase();
     let reason = null;
     if (settings.blockInvites && /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/i.test(message.content)) reason = 'Discord invite link';
@@ -248,8 +267,9 @@ client.on(Events.MessageCreate, async (message) => {
       return;
     }
   }
-  if (isGuildModuleEnabled(message.guild.id, 'economy') && message.content.trim().length > 0) await recordQuestProgress(message.guild.id, message.author.id, 'message');
-  if (!isGuildModuleEnabled(message.guild.id, 'progression')) return;
+  if (isModuleEnabled(message.guild.id, 'analytics')) recordGuildActivity(message.guild.id, 'message');
+  if (isModuleEnabled(message.guild.id, 'economy') && message.content.trim().length > 0) await recordQuestProgress(message.guild.id, message.author.id, 'message');
+  if (!isModuleEnabled(message.guild.id, 'progression')) return;
   const xpKey = message.guild.id + ':' + message.author.id;
   const leveling = guildSettings.leveling || { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] };
   const lastXp = xpCooldown.get(xpKey) || 0;
@@ -289,13 +309,24 @@ const destructiveAuditActions = new Set([
 ]);
 
 client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
-  if (!guild || !isGuildModuleEnabled(guild.id, 'security')) return;
+  if (!guild || !isModuleEnabled(guild.id, 'security')) return;
   const guildSettings = getGuildSettings(guild.id);
   const actorId = entry.executorId;
   if (!actorId || actorId === client.user.id) return;
 
+  // Resolve roles only when a bypass list is configured. If Discord cannot
+  // resolve the actor, use an empty role list so bypasses fail closed.
+  const configuredBypasses = [
+    ...(guildSettings.antiNuke.bypassRoleIds || []),
+    ...(guildSettings.threatMonitor.bypassRoleIds || []),
+  ];
+  const actor = configuredBypasses.length
+    ? await guild.members.fetch(actorId).catch(() => null)
+    : null;
+  const actorRoleIds = actor ? [...actor.roles.cache.keys()] : [];
+
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
-  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action)) {
+  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action, actorRoleIds)) {
     const threatKey = guild.id + ':' + actorId + ':' + entry.action;
     const now = Date.now();
     const lastAlert = threatAlertCooldown.get(threatKey) || 0;
@@ -312,7 +343,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   }
 
   const settings = guildSettings.antiNuke;
-  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
+  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action) || hasBypassRole(settings.bypassRoleIds, actorRoleIds)) return;
 
   const now = Date.now();
   const key = guild.id + ':' + actorId;
@@ -335,6 +366,39 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
 });
 
 client.on(Events.GuildMemberAdd, async (member) => {
+  const inviteSettings = getInviteTrackingSettings(member.guild.id);
+  if (inviteSettings.enabled) {
+    let attribution = { status: 'unknown', invite: null };
+    try {
+      const invites = await member.guild.invites.fetch();
+      const currentSnapshot = normalizeInviteSnapshot(invites);
+      const previousSnapshot = client.inviteCache.get(member.guild.id);
+      if (previousSnapshot) attribution = detectUsedInvite(previousSnapshot, currentSnapshot);
+      client.inviteCache.set(member.guild.id, currentSnapshot);
+    } catch (error) {
+      logger.warn('Could not inspect invite usage for joining member', { guildId: member.guild.id, userId: member.id, error: error.message });
+    }
+    const result = await recordInviteJoin({
+      guildId: member.guild.id,
+      memberId: member.id,
+      inviterId: attribution.status === 'matched' ? attribution.invite?.inviterId : null,
+      code: attribution.status === 'matched' ? attribution.invite?.code : null,
+      ambiguous: attribution.status === 'ambiguous',
+    });
+    if (!result.duplicate) {
+      const channel = inviteSettings.logChannelId ? await member.guild.channels.fetch(inviteSettings.logChannelId).catch(() => null) : null;
+      if (channel?.isTextBased()) {
+        const detail = result.attribution.inviterId
+          ? 'Invited by <@' + result.attribution.inviterId + '> (code ' + result.attribution.code + ').'
+          : attribution.status === 'ambiguous'
+            ? 'Invite could not be attributed because multiple invite counters changed.'
+            : 'Invite could not be confidently attributed; no inviter was credited.';
+        await channel.send({ content: '📨 **Invite tracking**\nMember: <@' + member.id + '>\n' + detail, allowedMentions: { parse: [] } })
+          .catch(error => logger.warn('Could not send invite attribution log', { guildId: member.guild.id, error: error.message }));
+      }
+    }
+  }
+  if (isModuleEnabled(member.guild.id, 'analytics')) recordGuildActivity(member.guild.id, 'join');
   const settings = getGuildSettings(member.guild.id);
   const raid = settings.raidProtection || { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 };
   const now = Date.now();
@@ -342,23 +406,23 @@ client.on(Events.GuildMemberAdd, async (member) => {
   joins.push(now);
   joinBursts.set(member.guild.id, joins);
   const young = isYoungAccount(member.user.createdTimestamp, now, raid.minimumAccountAgeHours);
-  if (isGuildModuleEnabled(member.guild.id, 'security') && raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
+  if (isModuleEnabled(member.guild.id, 'security') && raid.enabled && (joins.length >= raid.threshold || young) && now - (raidAlertCooldown.get(member.guild.id) || 0) > 300000) {
     raidAlertCooldown.set(member.guild.id, now);
     await sendLog(member.guild, { content: '🚨 **Raid protection alert**\n' + (joins.length >= raid.threshold ? joins.length + ' members joined within ' + raid.windowSeconds + ' seconds. ' : '') + (young ? 'New account detected: <@' + member.id + '> (account younger than ' + raid.minimumAccountAgeHours + ' hours).' : '') + '\nVANTA alerts staff but does not automatically punish members.' });
   }
-  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.autoroleRoleId) {
+  if (isModuleEnabled(member.guild.id, 'server-management') && settings.autoroleRoleId) {
     const role = await member.guild.roles.fetch(settings.autoroleRoleId).catch(() => null);
     const botMember = member.guild.members.me;
     if (role && botMember?.permissions.has('ManageRoles') && role.position < botMember.roles.highest.position) {
       await member.roles.add(role, 'VANTA automatic member role').catch(error => logger.warn('Could not assign automatic member role', { guildId: member.guild.id, userId: member.id, error: error.message }));
     }
   }
-  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.unverifiedRoleId) {
+  if (isModuleEnabled(member.guild.id, 'server-management') && settings.unverifiedRoleId) {
     const unverifiedRole = await member.guild.roles.fetch(settings.unverifiedRoleId).catch(() => null);
     const botMember = member.guild.members.me;
     if (unverifiedRole && botMember?.permissions.has('ManageRoles') && unverifiedRole.position < botMember.roles.highest.position) await member.roles.add(unverifiedRole, 'New member requires VANTA verification').catch(error => logger.warn('Could not assign Not Verified role', { guildId: member.guild.id, userId: member.id, error: error.message }));
   }
-  if (isGuildModuleEnabled(member.guild.id, 'server-management') && settings.welcomeChannelId) {
+  if (isModuleEnabled(member.guild.id, 'server-management') && settings.welcomeChannelId) {
     const channel = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
     if (channel?.isTextBased()) {
       const text = settings.welcomeMessage.replaceAll('{user}', `<@${member.id}>`).replaceAll('{server}', member.guild.name).replaceAll('{count}', String(member.guild.memberCount));
@@ -377,7 +441,7 @@ async function syncStarboardReaction(reaction, user) {
     if (!message.guild || message.author?.bot) return;
 
     const settings = getGuildSettings(message.guild.id);
-    if (!isGuildModuleEnabled(message.guild.id, 'community') || !settings.starboardChannelId) return;
+    if (!isModuleEnabled(message.guild.id, 'community') || !settings.starboardChannelId) return;
     if ((reaction.emoji.name || '') !== (settings.starboardEmoji || '⭐')) return;
 
     const count = reaction.count ?? 0;
@@ -444,7 +508,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const member = newState.member || oldState.member;
   if (!member || member.user.bot) return;
   const settings = getGuildSettings(member.guild.id);
-  if (!isGuildModuleEnabled(member.guild.id, 'server-management')) return;
+  if (!isModuleEnabled(member.guild.id, 'server-management')) return;
   if (newState.channelId && newState.channelId === settings.tempVoiceJoinChannelId) {
     const category = settings.tempVoiceCategoryId ? await member.guild.channels.fetch(settings.tempVoiceCategoryId).catch(() => null) : null;
     const prefix = settings.tempVoicePrefix || '➕・';
@@ -481,7 +545,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   const settings = getGuildSettings(newMember.guild.id);
-  if (!isGuildModuleEnabled(newMember.guild.id, 'server-management')) return;
+  if (!isModuleEnabled(newMember.guild.id, 'server-management')) return;
   if (!settings.verifiedRoleId || !settings.unverifiedRoleId) return;
   const lostVerified = oldMember.roles.cache.has(settings.verifiedRoleId) && !newMember.roles.cache.has(settings.verifiedRoleId);
   if (!lostVerified || newMember.roles.cache.has(settings.unverifiedRoleId)) return;
@@ -530,12 +594,17 @@ client.on(Events.GuildMemberAdd, async (member) => {
 await loadStore();
 await loadCommands();
 let backgroundTaskRunning = false;
+let lastAnalyticsPurgeAt = 0;
 setInterval(async () => {
   if (backgroundTaskRunning) return;
   backgroundTaskRunning = true;
   try {
+  if (Date.now() - lastAnalyticsPurgeAt >= 24 * 60 * 60 * 1000) {
+    await purgeExpiredGuildAnalytics();
+    lastAnalyticsPurgeAt = Date.now();
+  }
   for (const event of getDueCommunityEventReminders()) {
-    if (!isGuildModuleEnabled(event.guildId, 'community')) continue;
+    if (!isModuleEnabled(event.guildId, 'community')) continue;
     const channel = await client.channels.fetch(event.channelId).catch(() => null);
     if (!channel?.isTextBased()) continue;
     const attendeeMentions = event.attendees.slice(0, 100).map(id => '<@' + id + '>');
@@ -546,7 +615,7 @@ setInterval(async () => {
     if (sent) await markCommunityEventReminderSent(event.guildId, event.id);
   }
   for (const workflow of getDueAutomationWorkflows()) {
-    if (!isGuildModuleEnabled(workflow.guildId, 'automation')) continue;
+    if (!isModuleEnabled(workflow.guildId, 'automation')) continue;
     if (!matchesAutomationTrigger(workflow, { guildId: workflow.guildId, type: 'scheduled', now: Date.now() })) continue;
     await runAutomationWorkflow(workflow, client, 'scheduled:' + workflow.runAt, 'scheduled');
   }
@@ -559,7 +628,7 @@ setInterval(async () => {
     }
   }
   for (const reminder of getDueReminders()) {
-    if (!isGuildModuleEnabled(reminder.guildId, 'community')) continue;
+    if (!isModuleEnabled(reminder.guildId, 'community')) continue;
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '⏰ <@' + reminder.userId + '> Reminder: ' + reminder.message, allowedMentions: { users: [reminder.userId] } }).catch(() => null);
     await removeReminder(reminder.id);
@@ -568,7 +637,7 @@ setInterval(async () => {
   const birthdayDate = nowDate.toISOString().slice(5, 10);
   const birthdayDateKey = nowDate.toISOString().slice(0, 10);
   for (const birthday of getBirthdaysToday(birthdayDate)) {
-    if (!isGuildModuleEnabled(birthday.guildId, 'community')) continue;
+    if (!isModuleEnabled(birthday.guildId, 'community')) continue;
     const settings = getGuildSettings(birthday.guildId);
     if (!settings.birthdayChannelId || hasBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey)) continue;
     const channel = await client.channels.fetch(settings.birthdayChannelId).catch(() => null);
@@ -577,7 +646,7 @@ setInterval(async () => {
     if (sent) await markBirthdayAnnounced(birthday.guildId, birthday.userId, birthdayDateKey);
   }
   for (const guild of client.guilds.cache.values()) {
-    if (!isGuildModuleEnabled(guild.id, 'community')) continue;
+    if (!isModuleEnabled(guild.id, 'community')) continue;
     for (const giveaway of getGiveaways(guild.id).filter(g => g.endsAt <= Date.now())) {
       const channel = await guild.channels.fetch(giveaway.channelId).catch(() => null);
       const message = channel?.isTextBased() ? await channel.messages.fetch(giveaway.id).catch(() => null) : null;

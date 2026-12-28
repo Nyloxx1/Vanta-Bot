@@ -8,6 +8,7 @@ import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, re
 import { isLfgExpired } from './lfg.js';
 import { validateEventDetails, joinEventState, leaveEventState, markEventAttendanceState } from './event-system.js';
 import { validateAutomationWorkflow, MAX_AUTOMATIONS_PER_GUILD, MAX_AUTOMATION_RUNS_PER_GUILD_HOUR, AUTOMATION_COOLDOWN_MS } from './automation-system.js';
+import { DEFAULT_ANALYTICS_RETENTION_DAYS, validateAnalyticsRetention, getUtcDay } from './analytics-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -15,9 +16,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -529,13 +530,82 @@ export async function completeCommunityEvents(now = Date.now()) {
   return completed;
 }
 
+export function getInviteTrackingSettings(guildId) {
+  const existing = state.inviteTracking[guildId] ?? {};
+  return {
+    enabled: existing.enabled === true,
+    logChannelId: existing.logChannelId ?? null,
+    members: { ...(existing.members ?? {}) },
+    inviters: { ...(existing.inviters ?? {}) },
+    unknownJoins: Number(existing.unknownJoins) || 0,
+    updatedAt: existing.updatedAt ?? null,
+  };
+}
+
+export async function updateInviteTrackingSettings(guildId, patch) {
+  if (typeof guildId !== 'string' || !guildId || !patch || typeof patch !== 'object') {
+    throw new Error('Invalid invite tracking settings.');
+  }
+  const current = getInviteTrackingSettings(guildId);
+  const next = {
+    ...current,
+    ...patch,
+    members: current.members,
+    inviters: current.inviters,
+    unknownJoins: current.unknownJoins,
+    updatedAt: new Date().toISOString(),
+  };
+  if (patch.logChannelId !== undefined && patch.logChannelId !== null && !/^\d{17,20}$/.test(patch.logChannelId)) {
+    throw new Error('Invalid invite log channel ID.');
+  }
+  if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') throw new Error('Invite tracking enabled must be a boolean.');
+  state.inviteTracking[guildId] = next;
+  await saveStore();
+  return getInviteTrackingSettings(guildId);
+}
+
+export async function recordInviteJoin({ guildId, memberId, inviterId = null, code = null, ambiguous = false }) {
+  if (!guildId || !memberId) throw new Error('Invite attribution needs a guild and member.');
+  const current = getInviteTrackingSettings(guildId);
+  if (current.members[memberId]) return { duplicate: true, attribution: current.members[memberId] };
+  const attributedInviterId = !ambiguous && inviterId ? inviterId : null;
+  const record = { memberId, inviterId: attributedInviterId, code: code ?? null, ambiguous: Boolean(ambiguous), joinedAt: new Date().toISOString() };
+  current.members[memberId] = record;
+  if (attributedInviterId) {
+    const stats = current.inviters[attributedInviterId] ?? { joins: 0, codes: {} };
+    stats.joins += 1;
+    if (code) stats.codes[code] = (stats.codes[code] ?? 0) + 1;
+    current.inviters[attributedInviterId] = stats;
+  } else {
+    current.unknownJoins += 1;
+  }
+  state.inviteTracking[guildId] = { ...current, updatedAt: new Date().toISOString() };
+  await saveStore();
+  return { duplicate: false, attribution: record };
+}
+
+export function getInviteLeaderboard(guildId, limit = 10) {
+  const settings = getInviteTrackingSettings(guildId);
+  const safeLimit = Math.max(1, Math.min(25, Number.isInteger(limit) ? limit : 10));
+  return Object.entries(settings.inviters)
+    .map(([inviterId, stats]) => ({ inviterId, joins: Number(stats.joins) || 0 }))
+    .sort((a, b) => b.joins - a.joins || a.inviterId.localeCompare(b.inviterId))
+    .slice(0, safeLimit);
+}
+
+export function getInviteUserStats(guildId, userId) {
+  const settings = getInviteTrackingSettings(guildId);
+  const stats = settings.inviters[userId];
+  return { joins: Number(stats?.joins) || 0, codes: { ...(stats?.codes ?? {}) } };
+}
+
 export function getGuildSettings(guildId) {
   const defaults = {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },
     leveling: { minXp: 15, maxXp: 25, cooldownSeconds: 60, rewards: [] },
     raidProtection: { enabled: true, threshold: 8, windowSeconds: 20, minimumAccountAgeHours: 24 },
-    antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true },
-    threatMonitor: { enabled: true, roleChanges: true, webhookChanges: true, botAdditions: true, alertOnly: true },
+    antiNuke: { enabled: true, threshold: 3, windowSeconds: 10, alertOnly: true, bypassRoleIds: [] },
+    threatMonitor: { enabled: true, roleChanges: true, webhookChanges: true, botAdditions: true, alertOnly: true, bypassRoleIds: [] },
     massMentionProtection: { enabled: false, maxMentions: 8, blockEveryone: true, blockHere: true },
     selfRoles: [], logChannelId: null, welcomeChannelId: null, suggestionsChannelId: null,
     autoroleRoleId: null, birthdayChannelId: null, verificationChannelId: null,
@@ -557,6 +627,8 @@ export function getGuildSettings(guildId) {
     threatMonitor: { ...defaults.threatMonitor, ...(existing.threatMonitor ?? {}), alertOnly: true },
     massMentionProtection: { ...defaults.massMentionProtection, ...(existing.massMentionProtection ?? {}) },
   };
+  if (!Array.isArray(state.settings[guildId].antiNuke.bypassRoleIds)) state.settings[guildId].antiNuke.bypassRoleIds = [];
+  if (!Array.isArray(state.settings[guildId].threatMonitor.bypassRoleIds)) state.settings[guildId].threatMonitor.bypassRoleIds = [];
   if (!Array.isArray(state.settings[guildId].leveling.rewards)) state.settings[guildId].leveling.rewards = [];
   if (!Array.isArray(state.settings[guildId].tempVoiceChannelIds)) state.settings[guildId].tempVoiceChannelIds = [];
   if (!Array.isArray(state.settings[guildId].selfRoles)) state.settings[guildId].selfRoles = [];
@@ -572,8 +644,8 @@ export async function updateGuildSettings(guildId, patch) {
     automod: { ...current.automod, ...(patch.automod ?? {}) },
     leveling: { ...current.leveling, ...(patch.leveling ?? {}) },
     raidProtection: { ...current.raidProtection, ...(patch.raidProtection ?? {}) },
-    antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true },
-    threatMonitor: { ...current.threatMonitor, ...(patch.threatMonitor ?? {}), alertOnly: true },
+    antiNuke: { ...current.antiNuke, ...(patch.antiNuke ?? {}), alertOnly: true, bypassRoleIds: Array.isArray(patch.antiNuke?.bypassRoleIds) ? [...new Set(patch.antiNuke.bypassRoleIds)] : current.antiNuke.bypassRoleIds },
+    threatMonitor: { ...current.threatMonitor, ...(patch.threatMonitor ?? {}), alertOnly: true, bypassRoleIds: Array.isArray(patch.threatMonitor?.bypassRoleIds) ? [...new Set(patch.threatMonitor.bypassRoleIds)] : current.threatMonitor.bypassRoleIds },
     massMentionProtection: { ...current.massMentionProtection, ...(patch.massMentionProtection ?? {}) },
   };
   await saveStore();
@@ -1168,4 +1240,74 @@ export async function setGuildModuleEnabled(guildId, moduleId, enabled) {
     ON CONFLICT(guild_id, module_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
   `).run(guildId, moduleId, enabled ? 1 : 0, now);
   return enabled;
+}
+
+
+export function recordGuildActivity(guildId, kind, timestamp = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || !['message', 'join'].includes(kind)) return false;
+  const day = getUtcDay(timestamp);
+  const column = kind === 'message' ? 'messages' : 'joins';
+  db.prepare(`
+    INSERT INTO guild_activity_daily (guild_id, day_utc, messages, joins)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(guild_id, day_utc) DO UPDATE SET ${column} = ${column} + 1
+  `).run(guildId, day, kind === 'message' ? 1 : 0, kind === 'join' ? 1 : 0);
+  return true;
+}
+
+export function getGuildActivitySummary(guildId, days = 7, now = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const safeDays = Math.max(1, Math.min(90, Number.isInteger(days) ? days : 7));
+  const cutoff = getUtcDay(now - (safeDays - 1) * 86400000);
+  return db.prepare(`
+    SELECT day_utc AS dayUtc, SUM(messages) AS messages, SUM(joins) AS joins
+    FROM guild_activity_daily
+    WHERE guild_id = ? AND day_utc >= ?
+    GROUP BY day_utc
+    ORDER BY day_utc ASC
+  `).all(guildId, cutoff).map(row => ({
+    dayUtc: row.dayUtc,
+    messages: Number(row.messages) || 0,
+    joins: Number(row.joins) || 0,
+  }));
+}
+
+export function getGuildAnalyticsRetention(guildId) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const row = db.prepare('SELECT retention_days FROM guild_analytics_settings WHERE guild_id = ?').get(guildId);
+  return row?.retention_days ?? DEFAULT_ANALYTICS_RETENTION_DAYS;
+}
+
+export async function setGuildAnalyticsRetention(guildId, days) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  if (typeof guildId !== 'string' || !guildId || !validateAnalyticsRetention(days)) {
+    throw new Error('Analytics retention must be a whole number between 7 and 90 days.');
+  }
+  db.prepare(`
+    INSERT INTO guild_analytics_settings (guild_id, retention_days, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(guild_id) DO UPDATE SET retention_days = excluded.retention_days, updated_at = excluded.updated_at
+  `).run(guildId, days, new Date().toISOString());
+  return days;
+}
+
+export async function purgeGuildAnalytics(guildId, now = Date.now()) {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const retention = getGuildAnalyticsRetention(guildId);
+  const cutoff = getUtcDay(now - retention * 86400000);
+  const result = db.prepare('DELETE FROM guild_activity_daily WHERE guild_id = ? AND day_utc < ?').run(guildId, cutoff);
+  return result.changes;
+}
+
+export async function purgeExpiredGuildAnalytics() {
+  if (!db) throw new Error('VANTA database has not been initialized.');
+  const result = db.prepare(`
+    DELETE FROM guild_activity_daily
+    WHERE day_utc < date('now', '-' || COALESCE((
+      SELECT retention_days FROM guild_analytics_settings
+      WHERE guild_analytics_settings.guild_id = guild_activity_daily.guild_id
+    ), ?) || ' days')
+  `).run(DEFAULT_ANALYTICS_RETENTION_DAYS);
+  return result.changes;
 }

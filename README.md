@@ -32,7 +32,7 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 
-Additional command roots include `/teams` (persistent rosters), `/tournament` (registration and confirmed brackets), `/achievements` (badge progress), `/quests` (daily and weekly goals with claimable V-Coins rewards), `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
+The Discord-native control centre includes `/vanta setup`, `/vanta panel`, `/vanta history`, `/vanta diagnose` and `/vanta help` for guided configuration, interactive settings and audited changes. See [Control Centre documentation](docs/CONTROL_PLANE.md).\n\nAdditional command roots include `/teams` (persistent rosters), `/tournament` (registration and confirmed brackets), `/achievements` (badge progress), `/quests` (daily and weekly goals with claimable V-Coins rewards), `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
 
 ## Main systems
 

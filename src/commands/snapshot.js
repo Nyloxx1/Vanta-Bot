@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } from 'discord.js';
 import { getGuildSettings, updateGuildSettings } from '../lib/store.js';
-import { createServerSnapshot, summarizeSnapshot, validateSnapshotName } from '../lib/server-snapshots.js';
+import { createServerSnapshot, summarizeSnapshot, validateSnapshotName, buildSnapshotRestorePreview } from '../lib/server-snapshots.js';
 
 const MAX_SNAPSHOTS = 5;
 export const data = new SlashCommandBuilder()
@@ -10,6 +10,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('create').setDescription('Capture the current roles, channels and permissions.').addStringOption(o => o.setName('name').setDescription('A short name for this snapshot').setRequired(true).setMaxLength(32)))
   .addSubcommand(s => s.setName('list').setDescription('List saved server snapshots.'))
   .addSubcommand(s => s.setName('view').setDescription('Inspect a saved server snapshot.').addStringOption(o => o.setName('name').setDescription('Snapshot name').setRequired(true).setMaxLength(32)))
+  .addSubcommand(s => s.setName('preview').setDescription('Preview what a snapshot restore would need to change. No changes are made.').addStringOption(o => o.setName('name').setDescription('Snapshot name').setRequired(true).setMaxLength(32)))
   .addSubcommand(s => s.setName('delete').setDescription('Delete a saved snapshot (does not change the server).').addStringOption(o => o.setName('name').setDescription('Snapshot name').setRequired(true).setMaxLength(32)));
 
 export async function execute(interaction) {
@@ -56,6 +57,33 @@ export async function execute(interaction) {
 
   const snapshot = snapshots[index];
   const summary = summarizeSnapshot(snapshot);
+
+  if (sub === 'preview') {
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      await interaction.guild.roles.fetch();
+      await interaction.guild.channels.fetch();
+      const preview = buildSnapshotRestorePreview(interaction.guild, snapshot);
+      const list = (items, render) => items.length
+        ? items.slice(0, 8).map(render).join('\n') + (items.length > 8 ? '\n…and ' + (items.length - 8) + ' more' : '')
+        : 'None';
+      const embed = new EmbedBuilder().setColor(0x9B6DFF)
+        .setTitle('VANTA • Restore preview: ' + summary.name)
+        .setDescription('Read-only comparison between the saved snapshot and the current server. No roles, channels or permissions have been changed.')
+        .addFields(
+          { name: 'Missing roles (' + preview.summary.missingRoles + ')', value: list(preview.missingRoles, item => '• ' + item.name + ' (' + item.id + ')') },
+          { name: 'Changed roles (' + preview.summary.changedRoles + ')', value: list(preview.changedRoles, item => '• ' + item.name + ': ' + item.changes.join(', ')) },
+          { name: 'Missing channels (' + preview.summary.missingChannels + ')', value: list(preview.missingChannels, item => '• #' + item.name + ' (' + item.id + ')') },
+          { name: 'Changed channels (' + preview.summary.changedChannels + ')', value: list(preview.changedChannels, item => '• #' + item.name + ': ' + item.changes.join(', ')) },
+          { name: 'Extra items preserved', value: preview.summary.preservedExtraRoles + ' additional role(s) and ' + preview.summary.preservedExtraChannels + ' additional channel(s). A restore will not delete them.' },
+          { name: 'Safety', value: 'Destructive changes: 0. This release provides a preview only; it does not apply a restore.' },
+        );
+      return interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      return interaction.editReply('Could not build the restore preview: ' + error.message);
+    }
+  }
+
   const embed = new EmbedBuilder()
     .setColor(0x9B6DFF)
     .setTitle('VANTA • Snapshot: ' + summary.name)

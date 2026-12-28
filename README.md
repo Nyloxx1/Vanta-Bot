@@ -40,6 +40,7 @@ The Discord-native control centre includes `/vanta setup`, `/vanta panel`, `/van
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
 - **Community:** tickets, polls, suggestions, announcements, birthdays, reminders, giveaways, applications, anonymous confessions and a configurable starboard.
 - **Gaming:** Advanced LFG listings with platform, region, rank, tags and automatic expiry; persistent teams; single-elimination tournaments with opponent-confirmed match results.
+- **Music:** `/music` searches and streams Audius tracks into Discord voice with a per-server queue, pause/resume, skip, shuffle and repeat. See [Music setup and provider notes](docs/MUSIC.md).
 - **Progression and economy:** XP, member profiles, earned level badges, reputation endorsements and leaderboards with privacy controls, configurable seasonal XP and milestone rewards, V-Coins with a transaction history, daily and weekly quests with claimable rewards, daily rewards, work, payments, shop items, inventories and pets.
 - **Permissions:** configure role-based command access, restrict commands by channel, choose preferred command channels, and control where public command responses may appear. Explicitly ephemeral responses remain private and can be used in any channel.
 - **Modules:** enable or disable supported feature modules per server. Disabling a module does not delete its stored data.

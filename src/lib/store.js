@@ -415,11 +415,7 @@ export async function recordQuestProgress(guildId, userId, action, amount = 1) {
   if (!guildId || !userId || !['message', 'daily_claim', 'work_claim'].includes(action) || !Number.isSafeInteger(amount) || amount < 1) {
     throw new Error('Invalid quest progress event.');
   }
-  const statsKey = guildId + ':' + userId;
-  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
-  if (action === 'message') stats.messages = Math.min(Number.MAX_SAFE_INTEGER, stats.messages + amount);
-  state.achievementStats[statsKey] = stats;
-  let changed = action === 'message';
+  let changed = false;
   for (const period of ['daily', 'weekly']) {
     const periodKey = getQuestPeriodKey(period);
     for (const quest of QUESTS[period].filter(item => item.action === action)) {

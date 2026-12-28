@@ -31,7 +31,7 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 
-Additional command roots include `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
+Additional command roots include `/quests` (daily and weekly goals with claimable V-Coins rewards), `/application` (member applications and staff review), `/confession` (anonymous submissions with staff approval), `/help`, `/vanta`, `/configure`, `/channels`, `/rolemanager`, `/snapshot`, `/appeal`, `/lfg`, `/modules`, `/permissions`, `/selfroles`, `/tempvoice`, `/levelconfig` and `/raidprotection`. Use `/help` in Discord for the current command browser.
 
 ## Main systems
 
@@ -39,7 +39,7 @@ Additional command roots include `/application` (member applications and staff r
 - **Server management:** channel tools, role organization and starter-role creation, welcome/log configuration, temporary voice rooms and server snapshots.
 - **Community:** tickets, polls, suggestions, announcements, birthdays, reminders, giveaways, applications, anonymous confessions and a configurable starboard.
 - **Gaming:** LFG sessions with create, list, join, leave and close actions.
-- **Progression and economy:** XP, member profiles, earned level badges, leaderboards, V-Coins with a transaction history, daily rewards, work, payments, shop items, inventories and pets.
+- **Progression and economy:** XP, member profiles, earned level badges, leaderboards, V-Coins with a transaction history, daily and weekly quests with claimable rewards, daily rewards, work, payments, shop items, inventories and pets.
 - **Permissions:** configure role-based command access, restrict commands by channel, choose preferred command channels, and control where public command responses may appear. Explicitly ephemeral responses remain private and can be used in any channel.
 - **Modules:** enable or disable supported feature modules per server. Disabling a module does not delete its stored data.
 

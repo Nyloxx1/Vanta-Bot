@@ -2,6 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits, Partials, AuditLogEvent,
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
+import { hasBypassRole } from './lib/moderation-insights.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
@@ -313,8 +314,19 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   const actorId = entry.executorId;
   if (!actorId || actorId === client.user.id) return;
 
+  // Resolve roles only when a bypass list is configured. If Discord cannot
+  // resolve the actor, use an empty role list so bypasses fail closed.
+  const configuredBypasses = [
+    ...(guildSettings.antiNuke.bypassRoleIds || []),
+    ...(guildSettings.threatMonitor.bypassRoleIds || []),
+  ];
+  const actor = configuredBypasses.length
+    ? await guild.members.fetch(actorId).catch(() => null)
+    : null;
+  const actorRoleIds = actor ? [...actor.roles.cache.keys()] : [];
+
   const actionName = Object.entries(AuditLogEvent).find(([name, value]) => typeof value === 'number' && value === entry.action)?.[0] || String(entry.action);
-  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action)) {
+  if (isThreatMonitorEnabledFor(guildSettings.threatMonitor, entry.action, actorRoleIds)) {
     const threatKey = guild.id + ':' + actorId + ':' + entry.action;
     const now = Date.now();
     const lastAlert = threatAlertCooldown.get(threatKey) || 0;
@@ -331,7 +343,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   }
 
   const settings = guildSettings.antiNuke;
-  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
+  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action) || hasBypassRole(settings.bypassRoleIds, actorRoleIds)) return;
 
   const now = Date.now();
   const key = guild.id + ':' + actorId;

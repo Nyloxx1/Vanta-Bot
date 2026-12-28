@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
 import { getSettingDefinition, parseSettingValue } from '../core/module-registry/settings.js';
+import { softDeleteModeratorNote } from './moderation-records.js';
 
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
@@ -113,7 +114,16 @@ export async function addModeratorNote(entry) {
 }
 
 export function getModeratorNotes(guildId, userId) {
-  return state.moderatorNotes.filter(note => note.guildId === guildId && note.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return state.moderatorNotes.filter(note => note.guildId === guildId && note.userId === userId && !note.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function removeModeratorNote(guildId, noteId, actorId, canManageGuild = false) {
+  if (!guildId || !noteId || !actorId) throw new Error('A guild, note reference and moderator are required.');
+  const note = state.moderatorNotes.find(item => item.guildId === guildId && item.id.toUpperCase() === String(noteId).toUpperCase());
+  const result = softDeleteModeratorNote(note, actorId, canManageGuild);
+  if (result.error) return result;
+  await saveStore();
+  return result;
 }
 
 export async function createModmailThread(entry) {

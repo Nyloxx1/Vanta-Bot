@@ -620,3 +620,14 @@ Remaining control-plane work: secret-free configuration export/import with previ
 - Added unit tests for setup checklist behaviour and the expanded settings schema. See `docs/CONTROL_PLANE.md`.
 
 Remaining Stage 15 work: complete schemas for every configurable module, add durable scheduler health/next-run diagnostics, and expand the wizard with safe previews for optional module setup. No Wispbyte deployment is authorised.
+
+
+## Stage 16 — Staff safety and moderation records (first slice)
+
+- Added permission-aware private moderator note removal. Authors may remove their own notes; removing another staff member's note requires Manage Server.
+- Note removal is a soft delete with actor and timestamp metadata. Deleted notes disappear from normal staff views while the record remains available in the private store for accountability.
+- Expanded moderation case search with moderator and reason-text filters, plus bounded pagination. Results remain guild-scoped, ephemeral and newest-first.
+- Added pure helper tests for note authorization, soft-delete metadata and composable case filters.
+- Documented staff record privacy and operational guidance in `docs/STAFF_SAFETY.md`.
+
+Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail operational recovery/retention controls, and additional security alert triage. No deployment is authorised.

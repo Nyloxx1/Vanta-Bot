@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
 import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } from './quest-system.js';
 import { validateReputationGive, getReputationCooldown, countReputation, buildReputationLeaderboard } from './reputation-system.js';
+import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_TIERS } from './season-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -10,9 +11,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'seasons', 'seasonalXp', 'seasonalClaims'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -599,6 +600,44 @@ export async function updateMemberProfile(guildId, userId, patch) {
   return { ...next };
 }
 
+export function getSeason(guildId) {
+  return state.seasons[guildId] ?? null;
+}
+export async function configureSeason(guildId, input) {
+  if (!guildId) throw new Error('A server is required.');
+  const season = validateSeason(input);
+  const saved = { ...season, id: String(season.startsAt) };
+  state.seasons[guildId] = saved;
+  await saveStore();
+  return { ...saved };
+}
+export function getSeasonXp(guildId, userId) {
+  const season = getSeason(guildId);
+  if (!season) return 0;
+  return state.seasonalXp[guildId + ':' + season.id + ':' + userId]?.xp ?? 0;
+}
+export function getSeasonLeaderboard(guildId, limit = 10) {
+  const season = getSeason(guildId);
+  return season ? buildSeasonLeaderboard(state.seasonalXp, guildId, season.id, limit) : [];
+}
+export async function claimSeasonRewards(guildId, userId) {
+  const season = getSeason(guildId);
+  if (!season) return { claimed: [], coins: 0 };
+  const xp = getSeasonXp(guildId, userId), claimed = [];
+  const wallet = account(guildId, userId);
+  for (const tier of SEASON_REWARD_TIERS) {
+    const key = guildId + ':' + season.id + ':' + userId + ':' + tier.id;
+    if (xp < tier.xp || state.seasonalClaims[key]) continue;
+    if (!Number.isSafeInteger(wallet.coins + tier.coins)) throw new Error('Wallet balance limit reached.');
+    wallet.coins += tier.coins;
+    state.seasonalClaims[key] = true;
+    recordEconomyTransaction({ guildId, userId, type: 'season_reward', amount: tier.coins, balance: wallet.coins, description: season.name + ': ' + tier.title });
+    claimed.push(tier);
+  }
+  if (claimed.length) await saveStore();
+  return { claimed, coins: claimed.reduce((sum, tier) => sum + tier.coins, 0) };
+}
+
 export function getXp(guildId, userId) {
   return state.xp[guildId + ':' + userId] ?? { xp: 0, level: 0 };
 }
@@ -611,6 +650,13 @@ export async function addXp(guildId, userId, amount) {
   const gained = level > current.level;
   current.level = level;
   state.xp[key] = current;
+  const season = getSeason(guildId);
+  if (isSeasonActive(season)) {
+    const seasonKey = guildId + ':' + season.id + ':' + userId;
+    const seasonal = state.seasonalXp[seasonKey] ?? { xp: 0 };
+    seasonal.xp += amount;
+    state.seasonalXp[seasonKey] = seasonal;
+  }
   await saveStore();
   return { ...current, gained };
 }

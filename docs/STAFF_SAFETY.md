@@ -11,7 +11,7 @@
 
 ## Moderation case search
 
-`/moderation modlogs` (or `/modlogs` where registered separately) supports:
+`/moderation modlogs` supports:
 - Member filter.
 - Moderator filter.
 - Exact case reference.

@@ -36,7 +36,8 @@ The key is optional and must not be committed to Git.
 - Node.js 22 or newer.
 - The project installs `@discordjs/voice` and `ffmpeg-static`. The latter bundles an FFmpeg executable for supported platforms.
 - Set `FFMPEG_PATH` only if the host needs a specific FFmpeg binary path.
-- Queues and repeat mode are held in memory per guild. A bot restart clears active playback sessions and queues.
+- Queues and repeat mode are held in memory per guild, with a maximum of 50 upcoming tracks. A bot restart clears active playback sessions and queues.
+- Playback controls are limited to members in the voice channel where VANTA is currently playing.
 - Use one bot process with the existing SQLite deployment model. Voice sessions are not shared between multiple bot processes.
 - Audius API/network availability and each track's streaming availability can affect playback.
 

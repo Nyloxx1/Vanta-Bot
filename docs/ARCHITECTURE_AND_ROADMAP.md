@@ -656,3 +656,12 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Added `/starboard exclude`, `/starboard include` and `/starboard status`.
 - Exclusions are guild-scoped; when a message becomes excluded, VANTA removes its existing starboard entry and stops tracking it.
 - Added tests for exclusion settings isolation and updates.
+
+
+## Stage 18 — Gaming expansion (team scrims slice)
+
+- Added scheduled team-versus-team scrims. Only active team captains can create or accept challenges.
+- Added open/scheduled/completed/cancelled lifecycle, BO1/BO3/BO5 formats and timezone-aware start times.
+- Match results require the reporting captain and confirmation from the opposing captain; unconfirmed reports never complete a scrim.
+- Teams are prevented from accepting multiple active scrims simultaneously. Data is guild-scoped and persistent.
+- Added tests for ownership, acceptance, opponent confirmation and guild isolation. See `docs/SCRIMS.md`.

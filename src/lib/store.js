@@ -18,9 +18,9 @@ import { softDeleteModeratorNote } from './moderation-records.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], scrims: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -31,7 +31,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -484,6 +484,88 @@ export function getTournament(guildId, tournamentId) {
   const item = state.tournaments.find(tournament => tournament.guildId === guildId && tournament.id.toLowerCase() === String(tournamentId).toLowerCase());
   return item ? { ...item, participants: [...item.participants], matches: item.matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null })) } : null;
 }
+export async function createScrim(entry) {
+  const { validateScrimSchedule } = await import('./scrim-system.js');
+  const validation = validateScrimSchedule(entry);
+  if (!validation.ok || !entry?.guildId || !entry?.ownerId || !entry?.teamId) throw new Error('Scrim details are invalid. Check the game, format and future start time.');
+  const team = getTeam(entry.guildId, entry.teamId);
+  if (!team || team.ownerId !== entry.ownerId) return { error: 'team-owner-required' };
+  const active = state.scrims.some(item => item.guildId === entry.guildId && item.status === 'open' && item.hostTeamId === team.id || item.guildId === entry.guildId && item.status === 'scheduled' && (item.hostTeamId === team.id || item.opponentTeamId === team.id));
+  if (active) return { error: 'team-busy' };
+  const scrim = {
+    id: 'SCR-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+    guildId: entry.guildId, ownerId: entry.ownerId, hostTeamId: team.id,
+    game: entry.game.trim(), startsAt: entry.startsAt, format: entry.format,
+    channelId: entry.channelId || null, messageId: null,
+    opponentTeamId: null, status: 'open', pendingResult: null, winnerTeamId: null,
+    createdAt: new Date().toISOString(), acceptedAt: null, completedAt: null,
+  };
+  state.scrims.push(scrim); await saveStore(); return { ...scrim };
+}
+
+export function getScrims(guildId, status = null) {
+  return state.scrims.filter(item => item.guildId === guildId && (!status || item.status === status))
+    .sort((a, b) => a.startsAt - b.startsAt).map(item => ({ ...item, pendingResult: item.pendingResult ? { ...item.pendingResult } : null }));
+}
+
+export function getScrim(guildId, scrimId) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  return item ? { ...item, pendingResult: item.pendingResult ? { ...item.pendingResult } : null } : null;
+}
+
+export async function setScrimMessage(guildId, scrimId, messageId) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  if (!item || typeof messageId !== 'string' || !messageId) return null;
+  item.messageId = messageId; await saveStore(); return getScrim(guildId, scrimId);
+}
+
+export async function acceptScrim(guildId, scrimId, teamId, actorId) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  if (!item) return { error: 'not-found' };
+  if (item.status !== 'open') return { error: 'not-open' };
+  const team = getTeam(guildId, teamId);
+  if (!team || team.ownerId !== actorId) return { error: 'team-owner-required' };
+  if (team.id === item.hostTeamId) return { error: 'same-team' };
+  const busy = state.scrims.some(entry => entry.guildId === guildId && entry.id !== item.id && ['open', 'scheduled'].includes(entry.status) && (entry.hostTeamId === team.id || entry.opponentTeamId === team.id));
+  if (busy) return { error: 'team-busy' };
+  item.opponentTeamId = team.id; item.status = 'scheduled'; item.acceptedAt = new Date().toISOString();
+  await saveStore(); return { scrim: getScrim(guildId, scrimId) };
+}
+
+export async function cancelScrim(guildId, scrimId, actorId, canModerate = false) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  if (!item) return { error: 'not-found' };
+  if (!['open', 'scheduled'].includes(item.status)) return { error: 'not-cancellable' };
+  if (!canModerate && item.ownerId !== actorId) return { error: 'not-owner' };
+  item.status = 'cancelled'; item.cancelledAt = new Date().toISOString(); item.cancelledBy = actorId;
+  await saveStore(); return { scrim: getScrim(guildId, scrimId) };
+}
+
+export async function reportScrimResult(guildId, scrimId, reporterId, winnerTeamId) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  if (!item) return { error: 'not-found' };
+  if (item.status !== 'scheduled') return { error: 'not-scheduled' };
+  const host = getTeam(guildId, item.hostTeamId), opponent = getTeam(guildId, item.opponentTeamId);
+  const reportingTeam = [host, opponent].find(team => team?.ownerId === reporterId);
+  if (!reportingTeam || ![item.hostTeamId, item.opponentTeamId].includes(winnerTeamId)) return { error: 'not-authorised' };
+  if (item.pendingResult) return { error: 'pending-confirmation' };
+  item.pendingResult = { winnerTeamId, reportedBy: reporterId, reportedAt: new Date().toISOString() };
+  await saveStore(); return { scrim: getScrim(guildId, scrimId) };
+}
+
+export async function confirmScrimResult(guildId, scrimId, confirmerId) {
+  const item = state.scrims.find(entry => entry.guildId === guildId && entry.id.toLowerCase() === String(scrimId).toLowerCase());
+  if (!item) return { error: 'not-found' };
+  if (!item.pendingResult) return { error: 'no-pending-result' };
+  const host = getTeam(guildId, item.hostTeamId), opponent = getTeam(guildId, item.opponentTeamId);
+  const otherCaptain = [host?.ownerId, opponent?.ownerId].find(id => id && id !== item.pendingResult.reportedBy);
+  if (confirmerId !== otherCaptain) return { error: 'not-opponent-captain' };
+  item.winnerTeamId = item.pendingResult.winnerTeamId;
+  item.confirmedBy = confirmerId; item.completedAt = new Date().toISOString();
+  item.pendingResult = null; item.status = 'completed';
+  await saveStore(); return { scrim: getScrim(guildId, scrimId) };
+}
+
 export async function createTournament(entry) {
   if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 60 || typeof entry.game !== 'string' || entry.game.trim().length < 2 || entry.game.trim().length > 40 || !validateTournamentSize(entry.size)) throw new Error('Tournament details are invalid. Choose 4, 8 or 16 players.');
   const tournament = { id: 'CUP-' + crypto.randomUUID().slice(0, 6).toUpperCase(), guildId: entry.guildId, ownerId: entry.ownerId, name: entry.name.trim(), game: entry.game.trim(), size: entry.size, participants: [], matches: [], status: 'registration', createdAt: new Date().toISOString() };

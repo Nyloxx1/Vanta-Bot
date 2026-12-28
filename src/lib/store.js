@@ -555,7 +555,7 @@ export async function updateInviteTrackingSettings(guildId, patch) {
     unknownJoins: current.unknownJoins,
     updatedAt: new Date().toISOString(),
   };
-  if (patch.logChannelId !== undefined && patch.logChannelId !== null && !/^\\d{17,20}$/.test(patch.logChannelId)) {
+  if (patch.logChannelId !== undefined && patch.logChannelId !== null && !/^\d{17,20}$/.test(patch.logChannelId)) {
     throw new Error('Invalid invite log channel ID.');
   }
   if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') throw new Error('Invite tracking enabled must be a boolean.');

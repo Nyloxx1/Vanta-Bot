@@ -5,7 +5,7 @@ import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents } from './lib/store.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
@@ -486,6 +486,25 @@ setInterval(async () => {
   if (backgroundTaskRunning) return;
   backgroundTaskRunning = true;
   try {
+  for (const event of getDueCommunityEventReminders()) {
+    if (!isGuildModuleEnabled(event.guildId, 'community')) continue;
+    const channel = await client.channels.fetch(event.channelId).catch(() => null);
+    if (!channel?.isTextBased()) continue;
+    const attendeeMentions = event.attendees.slice(0, 100).map(id => '<@' + id + '>');
+    const sent = await channel.send({
+      content: '⏰ **Reminder:** **' + event.name + '** starts <t:' + Math.floor(event.startsAt / 1000) + ':R>.' + (attendeeMentions.length ? '\n' + attendeeMentions.join(' ') : ''),
+      allowedMentions: { users: event.attendees.slice(0, 100) },
+    }).catch(() => null);
+    if (sent) await markCommunityEventReminderSent(event.guildId, event.id);
+  }
+  const completedEvents = await completeCommunityEvents();
+  const eventCommand = client.commandHandlers.get('event');
+  if (eventCommand?.syncEventMessage) {
+    for (const event of completedEvents) {
+      const guild = client.guilds.cache.get(event.guildId);
+      if (guild) await eventCommand.syncEventMessage(guild, event);
+    }
+  }
   for (const reminder of getDueReminders()) {
     if (!isGuildModuleEnabled(reminder.guildId, 'community')) continue;
     const channel = await client.channels.fetch(reminder.channelId).catch(() => null);

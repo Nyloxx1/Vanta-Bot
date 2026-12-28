@@ -6,6 +6,7 @@ import { validateReputationGive, getReputationCooldown, countReputation, buildRe
 import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_TIERS } from './season-system.js';
 import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, reportMatchResult, confirmMatchResult } from './gaming-system.js';
 import { isLfgExpired } from './lfg.js';
+import { validateEventDetails, joinEventState, leaveEventState, markEventAttendanceState } from './event-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -13,9 +14,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -26,7 +27,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -415,6 +416,118 @@ export async function cancelTournament(guildId, tournamentId, actorId, canModera
   await saveStore(); return { tournament: getTournament(guildId, tournamentId) };
 }
 
+
+export function getCommunityEvents(guildId, includeFinished = false) {
+  return state.communityEvents.filter(event => event.guildId === guildId && (includeFinished || event.status === 'scheduled'))
+    .sort((a, b) => a.startsAt - b.startsAt)
+    .map(event => ({ ...event, attendees: [...event.attendees], waitlist: [...event.waitlist], attendance: { ...event.attendance } }));
+}
+
+export function getCommunityEvent(guildId, eventId) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  return event ? { ...event, attendees: [...event.attendees], waitlist: [...event.waitlist], attendance: { ...event.attendance } } : null;
+}
+
+export async function createCommunityEvent(entry) {
+  if (!entry?.guildId || !entry?.ownerId || !entry?.channelId || !validateEventDetails(entry.name, entry.description || '', entry.startsAt, entry.capacity, entry.reminderMinutes ?? 15)) {
+    throw new Error('Event details are invalid. Check the name, future start time, capacity and reminder.');
+  }
+  const event = {
+    id: 'EVT-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+    guildId: entry.guildId,
+    ownerId: entry.ownerId,
+    channelId: entry.channelId,
+    messageId: null,
+    name: entry.name.trim(),
+    description: (entry.description || '').trim().slice(0, 1000),
+    startsAt: entry.startsAt,
+    capacity: entry.capacity,
+    reminderMinutes: entry.reminderMinutes ?? 15,
+    reminderSentAt: null,
+    attendees: [entry.ownerId],
+    waitlist: [],
+    attendance: {},
+    status: 'scheduled',
+    createdAt: new Date().toISOString(),
+  };
+  state.communityEvents.push(event);
+  await saveStore();
+  return getCommunityEvent(entry.guildId, event.id);
+}
+
+export async function setCommunityEventMessage(guildId, eventId, messageId) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event) return null;
+  event.messageId = messageId;
+  await saveStore();
+  return getCommunityEvent(guildId, eventId);
+}
+
+export async function joinCommunityEvent(guildId, eventId, userId) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event) return { error: 'not-found' };
+  const result = joinEventState(event, userId);
+  if (result.error) return result;
+  await saveStore();
+  return { event: getCommunityEvent(guildId, eventId), waitlisted: result.waitlisted };
+}
+
+export async function leaveCommunityEvent(guildId, eventId, userId) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event) return { error: 'not-found' };
+  const result = leaveEventState(event, userId);
+  if (result.error) return result;
+  await saveStore();
+  return { event: getCommunityEvent(guildId, eventId), promoted: result.promoted, leftWaitlist: result.leftWaitlist };
+}
+
+export async function cancelCommunityEvent(guildId, eventId, actorId, canModerate = false) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event) return { error: 'not-found' };
+  if (event.status !== 'scheduled') return { error: 'not-open' };
+  if (event.ownerId !== actorId && !canModerate) return { error: 'not-owner' };
+  event.status = 'cancelled';
+  event.cancelledAt = new Date().toISOString();
+  event.cancelledBy = actorId;
+  await saveStore();
+  return { event: getCommunityEvent(guildId, eventId) };
+}
+
+export async function recordCommunityEventAttendance(guildId, eventId, userId, attended) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event) return { error: 'not-found' };
+  const result = markEventAttendanceState(event, userId, attended);
+  if (result.error) return result;
+  await saveStore();
+  return { event: getCommunityEvent(guildId, eventId) };
+}
+
+export function getDueCommunityEventReminders(now = Date.now()) {
+  return state.communityEvents.filter(event => event.status === 'scheduled' && !event.reminderSentAt && event.reminderMinutes > 0 && event.startsAt - event.reminderMinutes * 60_000 <= now && event.startsAt > now)
+    .map(event => ({ ...event, attendees: [...event.attendees] }));
+}
+
+export async function markCommunityEventReminderSent(guildId, eventId, sentAt = Date.now()) {
+  const event = state.communityEvents.find(item => item.guildId === guildId && item.id.toLowerCase() === String(eventId).toLowerCase());
+  if (!event || event.reminderSentAt || event.status !== 'scheduled') return false;
+  event.reminderSentAt = sentAt;
+  await saveStore();
+  return true;
+}
+
+export async function completeCommunityEvents(now = Date.now()) {
+  const completed = [];
+  for (const event of state.communityEvents) {
+    if (event.status === 'scheduled' && event.startsAt <= now) {
+      event.status = 'completed';
+      event.completedAt = new Date(now).toISOString();
+      completed.push({ ...event, attendees: [...event.attendees], waitlist: [...event.waitlist], attendance: { ...event.attendance } });
+    }
+  }
+  if (completed.length) await saveStore();
+  return completed;
+}
+
 export function getGuildSettings(guildId) {
   const defaults = {
     automod: { enabled: false, blockInvites: false, maxMentions: 5, maxMessages: 6, windowSeconds: 8, blockedWords: [] },
@@ -719,6 +832,8 @@ export function getMemberProfile(guildId, userId) {
     favoriteGame: '',
     platform: '',
     title: '',
+    gameUsername: '',
+    gameRank: '',
     visibility: 'public',
     createdAt: null,
     updatedAt: null,
@@ -730,7 +845,7 @@ export async function updateMemberProfile(guildId, userId, patch) {
   if (!guildId || !userId || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
     throw new Error('A profile update needs a guild, member and valid profile fields.');
   }
-  const allowed = ['bio', 'favoriteGame', 'platform', 'title', 'visibility'];
+  const allowed = ['bio', 'favoriteGame', 'platform', 'title', 'gameUsername', 'gameRank', 'visibility'];
   const current = getMemberProfile(guildId, userId);
   const next = { ...current };
   for (const field of allowed) {
@@ -741,7 +856,7 @@ export async function updateMemberProfile(guildId, userId, patch) {
       continue;
     }
     if (typeof patch[field] !== 'string') throw new Error('Profile fields must be text.');
-    const limits = { bio: 250, favoriteGame: 40, platform: 40, title: 32 };
+    const limits = { bio: 250, favoriteGame: 40, platform: 40, title: 32, gameUsername: 48, gameRank: 40 };
     const value = patch[field].trim();
     if (value.length > limits[field]) throw new Error(field + ' is too long (maximum ' + limits[field] + ' characters).');
     next[field] = value;

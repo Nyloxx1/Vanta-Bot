@@ -30,13 +30,13 @@ export const data = new SlashCommandBuilder()
 
 function tournamentSummary(item) {
   const status = item.status === 'registration' ? 'Registration open' : item.status === 'in_progress' ? 'In progress' : item.status === 'completed' ? 'Completed' : 'Cancelled';
-  return '**' + item.name + '** — ' + item.game + '\\nID: `' + item.id + '` · ' + item.participants.length + '/' + item.size + ' players · ' + status;
+  return '**' + item.name + '** — ' + item.game + '\nID: `' + item.id + '` · ' + item.participants.length + '/' + item.size + ' players · ' + status;
 }
 
 function bracketEmbed(item) {
   if (item.status === 'registration') {
     return new EmbedBuilder().setColor(0x8b5cf6).setTitle('🏆 ' + item.name + ' — Registration')
-      .setDescription(item.participants.length ? item.participants.map((id, i) => (i + 1) + '. <@' + id + '>').join('\\n') : 'No players registered yet.')
+      .setDescription(item.participants.length ? item.participants.map((id, i) => (i + 1) + '. <@' + id + '>').join('\n') : 'No players registered yet.')
       .setFooter({ text: item.participants.length + '/' + item.size + ' players • ' + item.game + ' • ID ' + item.id });
   }
   const rounds = [...new Set(item.matches.map(match => match.round))].sort((a, b) => a - b);
@@ -46,9 +46,9 @@ function bracketEmbed(item) {
       const left = match.player1 ? '<@' + match.player1 + '>' : 'TBD';
       const right = match.player2 ? '<@' + match.player2 + '>' : 'TBD';
       const result = match.winnerId ? '🏅 Winner: <@' + match.winnerId + '>' : match.pendingResult ? '⏳ Awaiting opponent confirmation' : '⌛ Awaiting result';
-      return '**' + match.id + '**\\n' + left + ' vs ' + right + '\\n' + result;
+      return '**' + match.id + '**\n' + left + ' vs ' + right + '\n' + result;
     });
-    return { name: 'Round ' + round, value: lines.join('\\n\\n') || 'No matches.', inline: false };
+    return { name: 'Round ' + round, value: lines.join('\n\n') || 'No matches.', inline: false };
   });
   const embed = new EmbedBuilder().setColor(0x8b5cf6).setTitle('🏆 ' + item.name + ' bracket')
     .setDescription(item.game + ' · ' + item.status.replace('_', ' ')).addFields(fields);
@@ -66,7 +66,7 @@ export async function execute(interaction) {
   if (sub === 'list') {
     const items = getTournaments(interaction.guildId);
     if (!items.length) return interaction.reply({ content: 'No open or active tournaments right now.', ephemeral: true });
-    return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x8b5cf6).setTitle('🏆 Server tournaments').setDescription(items.slice(0, 10).map(tournamentSummary).join('\\n\\n'))], ephemeral: true, allowedMentions: { parse: [] } });
+    return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x8b5cf6).setTitle('🏆 Server tournaments').setDescription(items.slice(0, 10).map(tournamentSummary).join('\n\n'))], ephemeral: true, allowedMentions: { parse: [] } });
   }
   const id = interaction.options.getString('id').trim().toUpperCase();
   const item = getTournament(interaction.guildId, id);

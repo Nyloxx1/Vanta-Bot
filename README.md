@@ -67,3 +67,10 @@ The SQLite adapter is designed for **one running bot process** using the databas
 VANTA can run on a supported host such as Wispbyte; your PC does not need to stay on while it is hosted. Confirm that the host's storage persists across restarts and rebuilds before relying on it for production data.
 
 Keep credentials in your local `.env` file and never commit tokens, database files or backups. Do not grant Administrator to the bot by default; give it the permissions required by the features you actually use.
+
+
+### Community events
+
+- `/event create` publishes an event with RSVP buttons, capacity limits, waitlists and an optional reminder.
+- `/event list` shows upcoming events. Hosts and staff can use `/event cancel`; staff can use `/event attendance` to record attendance.
+- `/profile edit` also supports an in-game username/player ID and main rank.

@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
-import { getAchievementStats, getSeasonXp, getXp } from '../lib/store.js';
+import { getAchievementStats, getSeasonXp, getXp, getMemberProfile } from '../lib/store.js';
 import { getAchievementProgress } from '../lib/profile-achievements.js';
 
 export const data = new SlashCommandBuilder()
@@ -10,7 +10,7 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction) {
   if (!interaction.guild) return interaction.reply({ content: 'Achievements are available inside servers.', ephemeral: true });
   const target = interaction.options.getUser('member') || interaction.user;
-  const profile = (await import('../lib/store.js')).getMemberProfile(interaction.guildId, target.id);
+  const profile = getMemberProfile(interaction.guildId, target.id);
   if (profile.visibility === 'private' && target.id !== interaction.user.id) {
     return interaction.reply({ content: '🔒 That member has set their profile to private.', ephemeral: true });
   }

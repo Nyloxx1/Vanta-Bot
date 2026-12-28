@@ -81,20 +81,33 @@ async function sendLog(guild, payload) {
   if (channel?.isTextBased()) await channel.send(payload).catch((error) => logger.warn('Could not send log', { error: error.message }));
 }
 
-async function runAutomationWorkflow(workflow, client, sourceKey, trigger) {
+async function runAutomationWorkflow(workflow, client, sourceKey, trigger, context = {}) {
   const run = await beginAutomationRun(workflow.guildId, workflow.id, sourceKey, trigger);
   if (!run) return;
   try {
     const guild = client.guilds.cache.get(workflow.guildId)
       || await client.guilds.fetch(workflow.guildId).catch(() => null);
     if (!guild) throw new Error('The workflow server is unavailable.');
-    const channel = await guild.channels.fetch(workflow.channelId).catch(() => null);
-    if (!channel?.isTextBased() || channel.guildId !== workflow.guildId) throw new Error('The configured channel is unavailable.');
     const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
-    if (!botMember || !channel.permissionsFor(botMember)?.has(['ViewChannel', 'SendMessages'])) {
-      throw new Error('VANTA no longer has permission to send messages in the configured channel.');
+    if (!botMember) throw new Error('VANTA could not verify its server permissions.');
+
+    if (workflow.actionType === 'assign_role') {
+      if (trigger !== 'member_join' || !context.memberId) throw new Error('Role assignment requires a member-join event.');
+      const role = await guild.roles.fetch(workflow.roleId).catch(() => null);
+      if (!role || role.id === guild.id || role.managed || !botMember.permissions.has('ManageRoles') || role.position >= botMember.roles.highest.position) {
+        throw new Error('The configured role is unavailable or no longer assignable.');
+      }
+      const member = await guild.members.fetch(context.memberId).catch(() => null);
+      if (!member) throw new Error('The joining member is no longer in the server.');
+      if (!member.roles.cache.has(role.id)) await member.roles.add(role, 'VANTA approved member-join automation ' + workflow.id);
+    } else if (workflow.actionType === 'send_message') {
+      const channel = await guild.channels.fetch(workflow.channelId).catch(() => null);
+      if (!channel?.isTextBased() || channel.guildId !== workflow.guildId) throw new Error('The configured channel is unavailable.');
+      if (!channel.permissionsFor(botMember)?.has(['ViewChannel', 'SendMessages'])) throw new Error('VANTA no longer has permission to send messages in the configured channel.');
+      await channel.send({ content: workflow.message, allowedMentions: { parse: [] } });
+    } else {
+      throw new Error('The workflow action is not supported.');
     }
-    await channel.send({ content: workflow.message, allowedMentions: { parse: [] } });
     await finishAutomationRun(workflow.guildId, workflow.id, run.id, 'success');
   } catch (error) {
     await finishAutomationRun(workflow.guildId, workflow.id, run.id, 'failed', error instanceof Error ? error.message : String(error));
@@ -618,7 +631,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   const workflows = getEnabledAutomationWorkflows(member.guild.id, 'member_join');
   for (const workflow of workflows) {
     if (!matchesAutomationTrigger(workflow, { guildId: member.guild.id, type: 'member_join' })) continue;
-    await runAutomationWorkflow(workflow, client, 'member:' + member.id + ':' + member.joinedTimestamp, 'member_join');
+    await runAutomationWorkflow(workflow, client, 'member:' + member.id + ':' + member.joinedTimestamp, 'member_join', { memberId: member.id });
   }
 });
 

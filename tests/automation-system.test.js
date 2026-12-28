@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { validateAutomationWorkflow, matchesAutomationTrigger, buildAutomationPreview } from '../src/lib/automation-system.js';
 
 const base = {
+  guildId: '123456789012345678',
+  ownerId: '234567890123456789',
   triggerType: 'keyword',
   actionType: 'send_message',
   channelId: '123456789012345678',
@@ -13,6 +15,7 @@ const base = {
 test('automation workflows validate only allowlisted triggers and message actions', () => {
   assert.deepEqual(validateAutomationWorkflow(base), { ok: true });
   assert.equal(validateAutomationWorkflow({ ...base, actionType: 'execute_code' }).reason, 'action');
+  assert.equal(validateAutomationWorkflow({ ...base, ownerId: '' }).reason, 'owner');
   assert.equal(validateAutomationWorkflow({ ...base, triggerType: 'unknown' }).reason, 'trigger');
   assert.equal(validateAutomationWorkflow({ ...base, channelId: 'not-a-channel' }).reason, 'channel');
   assert.equal(validateAutomationWorkflow({ ...base, message: '@everyone welcome' }).reason, 'mentions');

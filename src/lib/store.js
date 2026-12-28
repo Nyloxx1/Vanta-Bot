@@ -18,9 +18,9 @@ import { softDeleteModeratorNote } from './moderation-records.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -31,7 +31,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -211,6 +211,63 @@ export async function saveStarboardEntry(entry) {
   else state.starboardEntries.push({ ...entry, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   await saveStore();
   return getStarboardEntry(entry.guildId, entry.sourceMessageId);
+}
+
+export async function createSocialPost({ guildId, userId, content, channelId }) {
+  const text = typeof content === 'string' ? content.trim() : '';
+  if (!guildId || !userId || !channelId || text.length < 1 || text.length > 1500) {
+    throw new Error('A social post needs a guild, author, channel and 1–1500 characters of text.');
+  }
+  const post = {
+    id: 'SOC-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+    guildId, userId, channelId, content: text, messageId: null,
+    status: 'published', reports: 0, createdAt: new Date().toISOString(),
+    removedAt: null, removedBy: null,
+  };
+  state.socialPosts.push(post);
+  await saveStore();
+  return post;
+}
+
+export function getSocialPost(guildId, postId) {
+  return state.socialPosts.find(item => item.guildId === guildId && item.id.toLowerCase() === String(postId).toLowerCase()) ?? null;
+}
+
+export function getSocialPosts(guildId, limit = 20) {
+  const safeLimit = Math.max(1, Math.min(50, Number.isInteger(limit) ? limit : 20));
+  return state.socialPosts.filter(item => item.guildId === guildId && item.status === 'published')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, safeLimit);
+}
+
+export async function setSocialPostMessage(guildId, postId, messageId) {
+  const post = getSocialPost(guildId, postId);
+  if (!post || typeof messageId !== 'string' || !messageId) return null;
+  post.messageId = messageId;
+  await saveStore();
+  return post;
+}
+
+export async function reportSocialPost(guildId, postId, reporterId) {
+  if (!guildId || !reporterId) throw new Error('A social report needs a guild and reporter.');
+  const post = getSocialPost(guildId, postId);
+  if (!post || post.status !== 'published') return { error: 'not-found' };
+  if (post.userId === reporterId) return { error: 'self-report' };
+  const duplicate = state.socialReports.some(report => report.guildId === guildId && report.postId === post.id && report.reporterId === reporterId);
+  if (duplicate) return { error: 'duplicate', reports: post.reports };
+  state.socialReports.push({ guildId, postId: post.id, reporterId, createdAt: new Date().toISOString() });
+  post.reports = state.socialReports.filter(report => report.guildId === guildId && report.postId === post.id).length;
+  await saveStore();
+  return { post, reports: post.reports };
+}
+
+export async function removeSocialPost(guildId, postId, moderatorId) {
+  const post = getSocialPost(guildId, postId);
+  if (!post || post.status !== 'published') return { error: 'not-found' };
+  post.status = 'removed';
+  post.removedAt = new Date().toISOString();
+  post.removedBy = moderatorId;
+  await saveStore();
+  return { post };
 }
 
 export async function recordMemberMilestoneJoin(guildId, userId, joinedAt) {
@@ -678,7 +735,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
+    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {

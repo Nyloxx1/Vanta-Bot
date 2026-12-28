@@ -62,6 +62,12 @@ Useful commands:
 
 The SQLite adapter is designed for **one running bot process** using the database file. Keep the database on persistent storage, back it up before host rebuilds, and do not share one SQLite file between multiple bot instances. See [Database and Wispbyte setup](docs/DATABASE_AND_WISPBYTE.md).
 
+### Moderation and security insights
+
+- `/modstats` shows private aggregate case activity for staff.
+- `/antinuke` and `/threatmonitor` support optional role bypass lists; both remain alert-only.
+- See [Moderation and Security Hardening](docs/MODERATION_SECURITY_HARDENING.md).
+
 ## Hosting and security
 
 VANTA can run on a supported host such as Wispbyte; your PC does not need to stay on while it is hosted. Confirm that the host's storage persists across restarts and rebuilds before relying on it for production data.

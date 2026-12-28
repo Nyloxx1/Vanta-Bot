@@ -1,5 +1,5 @@
 export const AUTOMATION_TRIGGERS = Object.freeze(['keyword', 'member_join', 'scheduled']);
-export const AUTOMATION_ACTIONS = Object.freeze(['send_message']);
+export const AUTOMATION_ACTIONS = Object.freeze(['send_message', 'assign_role']);
 export const MAX_AUTOMATIONS_PER_GUILD = 25;
 export const MAX_AUTOMATION_RUNS_PER_GUILD_HOUR = 100;
 export const AUTOMATION_COOLDOWN_MS = 15_000;
@@ -8,10 +8,16 @@ export function validateAutomationWorkflow(input, now = Date.now()) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, reason: 'invalid' };
   if (typeof input.guildId !== 'string' || !input.guildId || typeof input.ownerId !== 'string' || !input.ownerId) return { ok: false, reason: 'owner' };
   if (!AUTOMATION_TRIGGERS.includes(input.triggerType)) return { ok: false, reason: 'trigger' };
-  if (input.actionType !== 'send_message') return { ok: false, reason: 'action' };
-  if (typeof input.channelId !== 'string' || !/^\d{17,20}$/.test(input.channelId)) return { ok: false, reason: 'channel' };
-  if (typeof input.message !== 'string' || input.message.trim().length < 1 || input.message.trim().length > 1800) return { ok: false, reason: 'message' };
-  if (/@everyone|@here/i.test(input.message)) return { ok: false, reason: 'mentions' };
+  if (!AUTOMATION_ACTIONS.includes(input.actionType)) return { ok: false, reason: 'action' };
+  if (input.actionType === 'send_message') {
+    if (typeof input.channelId !== 'string' || !/^\d{17,20}$/.test(input.channelId)) return { ok: false, reason: 'channel' };
+    if (typeof input.message !== 'string' || input.message.trim().length < 1 || input.message.trim().length > 1800) return { ok: false, reason: 'message' };
+    if (/@everyone|@here/i.test(input.message)) return { ok: false, reason: 'mentions' };
+  }
+  if (input.actionType === 'assign_role') {
+    if (input.triggerType !== 'member_join') return { ok: false, reason: 'role-trigger' };
+    if (typeof input.roleId !== 'string' || !/^\d{17,20}$/.test(input.roleId)) return { ok: false, reason: 'role' };
+  }
   if (input.triggerType === 'keyword' && (typeof input.keyword !== 'string' || input.keyword.trim().length < 2 || input.keyword.trim().length > 80)) return { ok: false, reason: 'keyword' };
   if (input.triggerType === 'scheduled' && (!Number.isFinite(input.runAt) || input.runAt <= now || input.runAt > now + 365 * 24 * 60 * 60 * 1000)) return { ok: false, reason: 'run-at' };
   return { ok: true };
@@ -37,8 +43,8 @@ export function buildAutomationPreview(workflow) {
       : 'At ' + new Date(workflow.runAt).toISOString();
   return {
     trigger,
-    action: 'Send a message to channel ' + workflow.channelId,
-    message: workflow.message,
+    action: workflow.actionType === 'assign_role' ? 'Assign role <@&' + workflow.roleId + '> to a joining member' : 'Send a message to channel ' + workflow.channelId,
+    message: workflow.message || 'No message action.',
     approval: 'A server manager must explicitly enable this workflow before it can run.',
   };
 }

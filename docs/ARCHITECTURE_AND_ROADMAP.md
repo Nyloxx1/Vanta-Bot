@@ -589,12 +589,3 @@ Each item must have its own tests, documentation, module manifest/config schema,
 - Added tests for schema defaults, nested paths, and boolean/integer/channel/role validation. See `docs/CONTROL_PLANE.md`.
 
 Remaining control-plane work: secret-free configuration export/import with preview and confirmation, a complete reusable settings schema for every module, richer scheduler diagnostics, and a full interactive setup wizard. No external dashboard is introduced and no deployment is authorised.
-
-
-## Stage 12 — Moderation and security hardening
-
-- Added per-guild bypass-role lists for anti-nuke and threat-monitor alerts, with deduplication and explicit add/remove controls.
-- Audit-log handling resolves the actor's current roles before applying bypasses; the bypass only suppresses these alerts and does not grant permissions or immunise the member from moderation.
-- Alert-only enforcement remains hard-coded in settings normalisation and command writes. No automated punishment was added.
-- Added `/modstats`, a private 7/30/90-day aggregate view of moderation cases by action type and moderator.
-- Added deterministic helper and persistence tests. See `docs/MODERATION_SECURITY_HARDENING.md`.

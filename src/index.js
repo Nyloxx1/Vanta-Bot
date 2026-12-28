@@ -2,6 +2,7 @@ import { Client, Collection, Events, GatewayIntentBits, Partials, AuditLogEvent,
 import { readdir } from 'node:fs/promises';
 import { config } from './config.js';
 import { matchesBlockedWord } from './lib/automod.js';
+import { hasBypassRole } from './lib/moderation-insights.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
@@ -318,7 +319,7 @@ client.on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   }
 
   const settings = guildSettings.antiNuke;
-  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action)) return;
+  if (!settings.enabled || !settings.alertOnly || !destructiveAuditActions.has(entry.action) || hasBypassRole(settings.bypassRoleIds, actorRoleIds)) return;
 
   const now = Date.now();
   const key = guild.id + ':' + actorId;

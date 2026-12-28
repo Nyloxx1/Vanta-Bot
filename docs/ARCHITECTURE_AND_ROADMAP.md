@@ -649,3 +649,10 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Posts include a private report button. Reports are deduplicated per reporter/post and forwarded to the configured staff log channel; VANTA does not auto-punish based on reports.
 - Staff can remove posts with `/social remove`. Removal is recorded in persistent guild-scoped state.
 - Added tests for guild isolation, self-report rejection, duplicate reports and moderation removal. See `docs/SOCIAL_FEED.md`.
+
+
+## Stage 17 — Community engagement (starboard controls)
+
+- Added `/starboard exclude`, `/starboard include` and `/starboard status`.
+- Exclusions are guild-scoped; when a message becomes excluded, VANTA removes its existing starboard entry and stops tracking it.
+- Added tests for exclusion settings isolation and updates.

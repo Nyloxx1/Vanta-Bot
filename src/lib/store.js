@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import crypto from 'node:crypto';
 import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
 import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } from './quest-system.js';
+import { validateReputationGive, getReputationCooldown, countReputation, buildReputationLeaderboard } from './reputation-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -9,9 +10,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -22,7 +23,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -521,6 +522,37 @@ export async function addItem(guildId, userId, itemId, amount = 1) {
 export async function setPet(guildId, userId, pet) {
   account(guildId, userId).pet = pet;
   await saveStore();
+}
+
+export function getReputation(guildId, userId) {
+  return countReputation(state.reputationEntries, guildId, userId);
+}
+
+export function getReputationPrivacy(guildId, userId) {
+  return state.reputationPrivacy[guildId + ':' + userId] === 'private' ? 'private' : 'public';
+}
+
+export async function setReputationPrivacy(guildId, userId, visibility) {
+  if (!guildId || !userId || !['public', 'private'].includes(visibility)) throw new Error('Choose public or private reputation visibility.');
+  const key = guildId + ':' + userId;
+  if (visibility === 'private') state.reputationPrivacy[key] = 'private';
+  else delete state.reputationPrivacy[key];
+  await saveStore();
+  return visibility;
+}
+
+export async function giveReputation({ guildId, giverId, targetId, reason, now = Date.now() }) {
+  const entry = validateReputationGive({ guildId, giverId, targetId, reason, now });
+  if (getReputationPrivacy(guildId, targetId) === 'private') return { ok: false, reason: 'private' };
+  const cooldown = getReputationCooldown(state.reputationEntries.filter(item => item.guildId === guildId), giverId, targetId, now);
+  if (!cooldown.allowed) return { ok: false, reason: 'cooldown', remaining: cooldown.remaining };
+  state.reputationEntries.push(entry);
+  await saveStore();
+  return { ok: true, reputation: getReputation(guildId, targetId), entry: { ...entry } };
+}
+
+export function getReputationLeaderboard(guildId, limit = 10) {
+  return buildReputationLeaderboard(state.reputationEntries, state.reputationPrivacy, guildId, limit);
 }
 
 export function getMemberProfile(guildId, userId) {

@@ -1,3 +1,4 @@
+import { durationToMs, DURATION_UNIT_CHOICES } from '../lib/time-input.js';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -23,7 +24,8 @@ export const data = new SlashCommandBuilder()
   .setDescription('Create events, collect RSVPs and track attendance.')
   .addSubcommand(s => s.setName('create').setDescription('Publish a community event with RSVP buttons.')
     .addStringOption(o => o.setName('name').setDescription('Event name').setRequired(true).setMinLength(3).setMaxLength(80))
-    .addStringOption(o => o.setName('starts_at').setDescription('ISO date/time with timezone, e.g. 2027-01-10T18:00:00+08:00').setRequired(true).setMaxLength(40))
+    .addIntegerOption(o => o.setName('starts_in').setDescription('How long from now the event starts (max 180 days)').setRequired(true).setMinValue(1).setMaxValue(259200))
+    .addStringOption(o => o.setName('starts_unit').setDescription('Time unit for starts_in').setRequired(true).addChoices(...DURATION_UNIT_CHOICES))
     .addStringOption(o => o.setName('description').setDescription('Event details').setMaxLength(1000))
     .addIntegerOption(o => o.setName('capacity').setDescription('Maximum attendees (0 = unlimited)').setMinValue(0).setMaxValue(500))
     .addIntegerOption(o => o.setName('reminder').setDescription('Reminder before start').addChoices({ name: 'None', value: 0 }, { name: '5 minutes', value: 5 }, { name: '15 minutes', value: 15 }, { name: '30 minutes', value: 30 }, { name: '1 hour', value: 60 }, { name: '24 hours', value: 1440 }))
@@ -77,16 +79,17 @@ export async function execute(interaction) {
   const sub = interaction.options.getSubcommand();
 
   if (sub === 'create') {
-    const startsAtInput = interaction.options.getString('starts_at').trim();
-    const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(startsAtInput);
-    const startsAt = hasTimezone ? Date.parse(startsAtInput) : NaN;
+    const startsIn = interaction.options.getInteger('starts_in', true);
+    const startsUnit = interaction.options.getString('starts_unit', true);
+    const durationMs = durationToMs(startsIn, startsUnit, 180);
+    const startsAt = durationMs ? Date.now() + durationMs : NaN;
     const channel = interaction.options.getChannel('channel') || interaction.channel;
     if (!channel?.isTextBased() || !channel.messages) return interaction.reply({ content: 'Choose a text channel for the event post.', ephemeral: true });
     const botPermissions = channel.permissionsFor(interaction.guild.members.me);
     if (!botPermissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
       return interaction.reply({ content: 'I need View Channel, Send Messages and Embed Links in the event channel.', ephemeral: true });
     }
-    if (!Number.isFinite(startsAt) || startsAt <= Date.now()) return interaction.reply({ content: 'The start time must be a future ISO date with an explicit timezone, for example `2027-01-10T18:00:00+08:00`.', ephemeral: true });
+    if (!Number.isFinite(startsAt) || startsAt <= Date.now()) return interaction.reply({ content: 'Choose a valid start duration between 1 minute and 180 days.', ephemeral: true });
     let event;
     try {
       event = await createCommunityEvent({

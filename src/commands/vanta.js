@@ -1,5 +1,5 @@
 import {
-  SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, ActionRowBuilder,
+  SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, ActionRowBuilder, AttachmentBuilder,
   StringSelectMenuBuilder, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
   ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle,
   ChannelType,
@@ -8,6 +8,9 @@ import { listModules } from '../core/module-registry/registry.js';
 import { getModuleSettingsSchema, getSettingDefinition, parseSettingValue, readSettingValue } from '../core/module-registry/settings.js';
 import { getGuildModuleStates, getGuildSettings, setGuildModuleSetting, getModuleSettingHistory } from '../lib/store.js';
 import { getDatabase } from '../infrastructure/database/connection.js';
+import { randomUUID } from 'node:crypto';
+import { createConfigurationBackup, parseConfigurationBackup, buildConfigurationImportPreview } from '../lib/configuration-backup.js';
+import { applyGuildConfigurationImport } from '../lib/store.js';
 
 export const data = new SlashCommandBuilder()
   .setName('vanta')
@@ -24,7 +27,13 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(s => s.setName('history').setDescription('View recent VANTA configuration changes.'))
   .addSubcommand(s => s.setName('diagnose').setDescription('Check VANTA database, permissions and module status.'))
   .addSubcommand(s => s.setName('help').setDescription('Show contextual help for the VANTA control centre.'))
-  .addSubcommand(s => s.setName('search').setDescription('Find a VANTA command by name.').addStringOption(o => o.setName('command').setDescription('Search for a command').setRequired(true).setAutocomplete(true)));
+  .addSubcommand(s => s.setName('search').setDescription('Find a VANTA command by name.').addStringOption(o => o.setName('command').setDescription('Search for a command').setRequired(true).setAutocomplete(true)))
+  .addSubcommand(s => s.setName('export').setDescription('Download a portable backup of registered VANTA settings.'))
+  .addSubcommand(s => s.setName('import').setDescription('Preview and import a VANTA settings backup.').addAttachmentOption(o => o.setName('file').setDescription('A vanta-config-backup.json file').setRequired(true)));
+
+const pendingConfigurationImports = new Map();
+const CONFIG_IMPORT_MAX_BYTES = 64 * 1024;
+const CONFIG_IMPORT_TTL_MS = 5 * 60 * 1000;
 
 function canManage(i) {
   return i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
@@ -125,7 +134,7 @@ export async function autocomplete(interaction, client) {
 export async function execute(i, client) {
   if (!i.inGuild()) return i.reply({ content: 'Use VANTA control commands inside a server.', ephemeral: true });
   const sub = i.options.getSubcommand();
-  if (['setup','panel','config','history','diagnose'].includes(sub) && !canManage(i)) {
+  if (['setup','panel','config','history','diagnose','export','import'].includes(sub) && !canManage(i)) {
     return i.reply({ content: 'You need Manage Server permission to use this control action.', ephemeral: true });
   }
   if (sub === 'overview') {
@@ -176,6 +185,8 @@ export async function execute(i, client) {
         { name: '/vanta history', value: 'Review who changed settings and when.' },
         { name: '/vanta diagnose', value: 'Check database connectivity and bot permissions.' },
         { name: '/vanta search', value: 'Find a VANTA command by name.' },
+        { name: '/vanta export', value: 'Download a portable JSON backup of registered boolean and numeric settings.' },
+        { name: '/vanta import', value: 'Upload a backup, review its changes, then explicitly confirm or cancel the import.' },
       )], ephemeral: true });
   }
   if (sub === 'modules') {
@@ -206,6 +217,53 @@ export async function execute(i, client) {
       const { previous, definition } = await saveSetting(i, moduleId, key, parsed.value);
       return i.reply({ content: '✅ Updated ' + moduleId + ' → ' + key + ' from ' + valueLabel(previous, definition.type) + ' to ' + valueLabel(parsed.value, definition.type) + '. Saved and recorded in VANTA history.', ephemeral: true });
     } catch (error) { return i.reply({ content: '❌ ' + error.message, ephemeral: true }); }
+  }
+  if (sub === 'export') {
+    const backup = createConfigurationBackup(getGuildSettings(i.guildId));
+    const file = new AttachmentBuilder(Buffer.from(JSON.stringify(backup, null, 2), 'utf8'), { name: 'vanta-config-backup.json' });
+    return i.reply({
+      content: 'Here is your VANTA configuration backup. Channel and role IDs are intentionally excluded because they are specific to each Discord server; configure those settings separately after importing.',
+      files: [file],
+      ephemeral: true,
+    });
+  }
+  if (sub === 'import') {
+    const attachment = i.options.getAttachment('file', true);
+    if (attachment.size > CONFIG_IMPORT_MAX_BYTES) return i.reply({ content: 'That backup is too large. VANTA configuration backups must be 64 KB or smaller.', ephemeral: true });
+    await i.deferReply({ ephemeral: true });
+    try {
+      const response = await fetch(attachment.url, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('Discord could not provide the uploaded file.');
+      const declaredLength = Number(response.headers.get('content-length') || 0);
+      if (declaredLength > CONFIG_IMPORT_MAX_BYTES) throw new Error('The uploaded backup exceeds the 64 KB size limit.');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > CONFIG_IMPORT_MAX_BYTES) throw new Error('The uploaded backup exceeds the 64 KB size limit.');
+      const backup = JSON.parse(bytes.toString('utf8'));
+      const changes = parseConfigurationBackup(backup);
+      const preview = buildConfigurationImportPreview(getGuildSettings(i.guildId), changes);
+      if (!preview.changes.length) {
+        return i.editReply('No changes are needed. All ' + preview.total + ' portable settings in this backup already match this server.');
+      }
+      const nonce = randomUUID().replaceAll('-', '').slice(0, 16);
+      pendingConfigurationImports.set(nonce, {
+        guildId: i.guildId,
+        userId: i.user.id,
+        changes,
+        expiresAt: Date.now() + CONFIG_IMPORT_TTL_MS,
+      });
+      const summary = preview.changes.slice(0, 12).map(change =>
+        '• **' + change.moduleId + '.' + change.key + '**: ' + String(change.previous) + ' → ' + String(change.value)
+      );
+      if (preview.changes.length > 12) summary.push('…and ' + (preview.changes.length - 12) + ' more changes.');
+      const confirm = new ButtonBuilder().setCustomId('vanta:vanta:import-confirm:' + nonce).setLabel('Confirm import').setStyle(ButtonStyle.Success);
+      const cancel = new ButtonBuilder().setCustomId('vanta:vanta:import-cancel:' + nonce).setLabel('Cancel').setStyle(ButtonStyle.Secondary);
+      return i.editReply({
+        content: '**VANTA configuration import preview**\n' + preview.changes.length + ' setting(s) will change; ' + preview.unchanged + ' already match.\n\n' + summary.join('\n') + '\n\nThis import only changes registered portable settings. It does not import channel/role IDs, member data, economy balances, moderation records or server content. The preview expires in 5 minutes.',
+        components: [new ActionRowBuilder().addComponents(confirm, cancel)],
+      });
+    } catch (error) {
+      return i.editReply('Could not preview this backup: ' + error.message);
+    }
   }
   if (sub === 'history') {
     const history = getModuleSettingHistory(i.guildId, 10);
@@ -245,6 +303,26 @@ export async function execute(i, client) {
 export async function handleComponent(i) {
   if (!i.inGuild() || !canManage(i)) return i.reply({ content: 'You need Manage Server permission to edit VANTA settings.', ephemeral: true });
   const id = i.customId;
+  if (id.startsWith('vanta:vanta:import-confirm:') || id.startsWith('vanta:vanta:import-cancel:')) {
+    const [, , action, nonce] = id.split(':');
+    const pending = pendingConfigurationImports.get(nonce);
+    if (!pending || pending.guildId !== i.guildId || pending.userId !== i.user.id || pending.expiresAt < Date.now()) {
+      pendingConfigurationImports.delete(nonce);
+      return i.update({ content: 'This import preview has expired or belongs to another administrator. Upload the backup again to create a new preview.', embeds: [], components: [] });
+    }
+    pendingConfigurationImports.delete(nonce);
+    if (action === 'import-cancel') return i.update({ content: 'Configuration import cancelled. No settings were changed.', embeds: [], components: [] });
+    try {
+      const result = await applyGuildConfigurationImport(i.guildId, pending.changes, i.user.id);
+      return i.update({
+        content: '✅ Import complete. Updated **' + result.changed + '** setting(s); **' + result.unchanged + '** already matched. All changes were saved together and recorded in /vanta history. Server-specific channel and role settings were left untouched.',
+        embeds: [],
+        components: [],
+      });
+    } catch (error) {
+      return i.update({ content: '❌ Import was not applied: ' + error.message + '. No partial configuration import was saved.', embeds: [], components: [] });
+    }
+  }
   if (id === 'vanta:vanta:panel-module') return i.update(modulePanel(i.guildId, i.values[0]));
   if (id === 'vanta:vanta:panel-back') return i.update(mainPanel());
   if (id === 'vanta:vanta:panel-close') return i.update({ content: 'VANTA configuration panel closed.', embeds: [], components: [] });

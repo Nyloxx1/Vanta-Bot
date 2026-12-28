@@ -30,3 +30,13 @@ Every setting definition includes its path, type, default, and validation metada
 Configuration changes are stored with guild, module, setting key, actor, previous value, new value and timestamp. Only registered setting keys can be changed. Cross-field XP bounds are validated before saving. The existing history command displays the most recent changes for the current guild only.
 
 The setup checklist is read-only; opening it does not change server configuration. The verification permission wizard remains a separate, explicit workflow.
+
+
+## Portable configuration backups
+
+- `/vanta export` downloads a versioned JSON backup containing registered boolean and integer settings.
+- `/vanta import file:<attachment>` validates the file and shows a read-only diff. The importing administrator must press **Confirm import**; the preview is tied to that administrator and server and expires after five minutes.
+- Import writes are applied as one store save and each changed setting receives an audit-history entry. Invalid files and cross-setting validation failures are rejected before any write.
+- Channel and role settings are intentionally omitted: Discord resource IDs belong to one server and must be configured separately on the destination server.
+- Member data, economy balances, moderation records, workflows, analytics, secrets and server content are never included in these configuration backups.
+- Backups are limited to 64 KB. Only known schema keys and their declared value types/ranges are accepted.

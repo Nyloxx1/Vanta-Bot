@@ -692,6 +692,10 @@ export async function addXp(guildId, userId, amount) {
   const key = guildId + ':' + userId;
   const current = getXp(guildId, userId);
   current.xp += amount;
+  const statsKey = guildId + ':' + userId;
+  const stats = state.achievementStats[statsKey] ?? { messages: 0, lfgCreated: 0, lfgJoined: 0, questsClaimed: 0, reputationReceived: 0 };
+  stats.messages = Math.min(Number.MAX_SAFE_INTEGER, stats.messages + 1);
+  state.achievementStats[statsKey] = stats;
   const level = Math.floor(Math.sqrt(current.xp / 100));
   const gained = level > current.level;
   current.level = level;

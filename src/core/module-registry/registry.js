@@ -7,6 +7,7 @@ const definitions = [
   { id: 'progression', name: 'Progression', description: 'XP, levels, ranks and leaderboards.', commands: ['levels', 'levelconfig', 'rank', 'leaderboard', 'profile', 'achievements', 'reputation', 'season'], defaultEnabled: true },
   { id: 'economy', name: 'Economy', description: 'Coins, daily rewards, work, shops, inventory and pets.', commands: ['economy', 'balance', 'daily', 'work', 'pay', 'shop', 'buy', 'inventory', 'pet', 'history', 'quests'], defaultEnabled: true },
   { id: 'gaming', name: 'Gaming', description: 'LFG listings, persistent teams and tournaments.', commands: ['lfg', 'teams', 'tournament'], defaultEnabled: true },
+  { id: 'music', name: 'Music', description: 'Audius catalogue search and voice-channel playback.', commands: ['music'], defaultEnabled: true },
   { id: 'automation', name: 'Automation', description: 'Admin-approved message workflows, scheduled posts and event triggers.', commands: ['automation'], defaultEnabled: true },
   { id: 'analytics', name: 'Analytics', description: 'Opt-in aggregate activity reports, retention controls and server diagnostics.', commands: ['analytics'], defaultEnabled: false },
   { id: 'fun', name: 'Fun', description: 'Games and entertainment commands.', commands: ['fun', 'coinflip', 'dice', 'choose', 'rps', 'say', 'avatar', 'userinfo', 'embedbuilder'], defaultEnabled: true },

@@ -6,7 +6,7 @@ import {
   TextInputStyle,
   ActionRowBuilder,
 } from 'discord.js';
-import { getMemberProfile, updateMemberProfile, getXp, getReputation, getReputationPrivacy, getAchievementStats, getSeasonXp } from '../lib/store.js';
+import { getMemberProfile, updateMemberProfile, getXp, getReputation, getReputationPrivacy, getAchievementStats, getBestSeasonXp } from '../lib/store.js';
 import { getProfileAchievements } from '../lib/profile-achievements.js';
 
 export const data = new SlashCommandBuilder()
@@ -83,7 +83,7 @@ export async function execute(interaction) {
   const xp = getXp(interaction.guildId, target.id);
   const reputation = getReputationPrivacy(interaction.guildId, target.id) === 'private' && target.id !== interaction.user.id ? null : getReputation(interaction.guildId, target.id);
   const stats = getAchievementStats(interaction.guildId, target.id);
-  const seasonXp = getSeasonXp(interaction.guildId, target.id);
+  const seasonXp = getBestSeasonXp(interaction.guildId, target.id);
   return interaction.reply({ embeds: [buildProfileEmbed(target, profile, xp, reputation, stats, seasonXp)], ephemeral: profile.visibility === 'private', allowedMentions: { parse: [] } });
 }
 

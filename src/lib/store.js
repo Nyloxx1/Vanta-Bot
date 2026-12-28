@@ -7,6 +7,7 @@ import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_T
 import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, reportMatchResult, confirmMatchResult } from './gaming-system.js';
 import { isLfgExpired } from './lfg.js';
 import { validateEventDetails, joinEventState, leaveEventState, markEventAttendanceState } from './event-system.js';
+import { validateAutomationWorkflow, MAX_AUTOMATIONS_PER_GUILD, MAX_AUTOMATION_RUNS_PER_GUILD_HOUR, AUTOMATION_COOLDOWN_MS } from './automation-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -14,9 +15,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [],
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], communityEvents: [], automationWorkflows: [], automationRuns: [],
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -27,7 +28,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog', 'teams', 'tournaments', 'communityEvents', 'automationWorkflows', 'automationRuns'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -997,6 +998,125 @@ export function hasBirthdayAnnounced(guildId, userId, dateKey) {
 export async function markBirthdayAnnounced(guildId, userId, dateKey) {
   state.birthdayAnnouncements[guildId + ':' + userId] = dateKey;
   await saveStore();
+}
+
+export async function createAutomationWorkflow(entry) {
+  const validation = validateAutomationWorkflow(entry);
+  if (!validation.ok) {
+    const messages = {
+      invalid: 'Invalid workflow details.',
+      owner: 'A workflow must belong to a server and have an owner.',
+      trigger: 'Choose a supported trigger.',
+      action: 'That action is not allowed.',
+      channel: 'Choose a valid text channel.',
+      message: 'The message must contain 1–1800 characters.',
+      mentions: 'Mass mentions are not allowed in automation messages.',
+      keyword: 'A keyword trigger needs a 2–80 character keyword.',
+      'run-at': 'A scheduled workflow must be within the next year.',
+    };
+    throw new Error(messages[validation.reason] || 'Invalid workflow.');
+  }
+  const count = state.automationWorkflows.filter(workflow => workflow.guildId === entry.guildId).length;
+  if (count >= MAX_AUTOMATIONS_PER_GUILD) throw new Error('This server has reached the 25-workflow limit.');
+  const workflow = {
+    id: 'AUTO-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+    guildId: entry.guildId,
+    ownerId: entry.ownerId,
+    triggerType: entry.triggerType,
+    keyword: entry.triggerType === 'keyword' ? entry.keyword.trim() : '',
+    actionType: 'send_message',
+    channelId: entry.channelId,
+    message: entry.message.trim(),
+    runAt: entry.triggerType === 'scheduled' ? entry.runAt : null,
+    enabled: false,
+    lastRunAt: 0,
+    completedAt: null,
+    createdAt: Date.now(),
+  };
+  state.automationWorkflows.push(workflow);
+  await saveStore();
+  return { ...workflow };
+}
+
+export function getAutomationWorkflows(guildId) {
+  return state.automationWorkflows.filter(workflow => workflow.guildId === guildId)
+    .slice().sort((a, b) => b.createdAt - a.createdAt).map(workflow => ({ ...workflow }));
+}
+
+export function getAutomationWorkflow(guildId, workflowId) {
+  const workflow = state.automationWorkflows.find(item => item.guildId === guildId && item.id.toLowerCase() === String(workflowId).toLowerCase());
+  return workflow ? { ...workflow } : null;
+}
+
+export function getEnabledAutomationWorkflows(guildId, triggerType, now = Date.now()) {
+  return state.automationWorkflows.filter(workflow => workflow.guildId === guildId
+    && workflow.enabled && workflow.triggerType === triggerType
+    && !workflow.completedAt && now - (workflow.lastRunAt || 0) >= AUTOMATION_COOLDOWN_MS)
+    .map(workflow => ({ ...workflow }));
+}
+
+export function getDueAutomationWorkflows(now = Date.now()) {
+  return state.automationWorkflows.filter(workflow => workflow.enabled && workflow.triggerType === 'scheduled'
+    && !workflow.completedAt && workflow.runAt <= now && now - (workflow.lastRunAt || 0) >= AUTOMATION_COOLDOWN_MS)
+    .map(workflow => ({ ...workflow }));
+}
+
+export async function setAutomationWorkflowEnabled(guildId, workflowId, enabled) {
+  const workflow = state.automationWorkflows.find(item => item.guildId === guildId && item.id.toLowerCase() === String(workflowId).toLowerCase());
+  if (!workflow) throw new Error('Workflow not found in this server.');
+  if (typeof enabled !== 'boolean') throw new Error('Workflow state must be enabled or disabled.');
+  if (enabled && workflow.completedAt) throw new Error('A completed scheduled workflow cannot be re-enabled. Create a new one.');
+  workflow.enabled = enabled;
+  await saveStore();
+  return { ...workflow };
+}
+
+export async function beginAutomationRun(guildId, workflowId, sourceKey, trigger) {
+  const workflow = state.automationWorkflows.find(item => item.guildId === guildId && item.id === workflowId);
+  if (!workflow || !workflow.enabled || workflow.completedAt) return null;
+  const now = Date.now();
+  if (now - (workflow.lastRunAt || 0) < AUTOMATION_COOLDOWN_MS) return null;
+  const recentGuildRuns = state.automationRuns.filter(run => run.guildId === guildId && now - run.createdAt < 60 * 60 * 1000).length;
+  if (recentGuildRuns >= MAX_AUTOMATION_RUNS_PER_GUILD_HOUR) return null;
+  if (state.automationRuns.some(run => run.workflowId === workflowId && run.sourceKey === sourceKey)) return null;
+  workflow.lastRunAt = now;
+  const run = {
+    id: 'RUN-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+    guildId,
+    workflowId,
+    sourceKey,
+    trigger,
+    status: 'pending',
+    error: '',
+    createdAt: now,
+    completedAt: null,
+  };
+  state.automationRuns.push(run);
+  if (state.automationRuns.length > 1000) state.automationRuns.splice(0, state.automationRuns.length - 1000);
+  await saveStore();
+  return { ...run };
+}
+
+export async function finishAutomationRun(guildId, workflowId, runId, status, error = '') {
+  const run = state.automationRuns.find(item => item.guildId === guildId && item.workflowId === workflowId && item.id === runId);
+  if (!run || !['success', 'failed'].includes(status)) return false;
+  run.status = status;
+  run.error = String(error).slice(0, 300);
+  run.completedAt = Date.now();
+  if (status === 'success') {
+    const workflow = state.automationWorkflows.find(item => item.guildId === guildId && item.id === workflowId);
+    if (workflow?.triggerType === 'scheduled') {
+      workflow.completedAt = Date.now();
+      workflow.enabled = false;
+    }
+  }
+  await saveStore();
+  return true;
+}
+
+export function getAutomationRuns(guildId, workflowId, limit = 10) {
+  return state.automationRuns.filter(run => run.guildId === guildId && run.workflowId === workflowId)
+    .slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, Math.min(25, Math.max(1, limit))).map(run => ({ ...run }));
 }
 
 async function saveStore() {

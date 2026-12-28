@@ -69,7 +69,7 @@ VANTA can run on a supported host such as Wispbyte; your PC does not need to sta
 Keep credentials in your local `.env` file and never commit tokens, database files or backups. Do not grant Administrator to the bot by default; give it the permissions required by the features you actually use.
 
 
-### Community events
+### Automation engine\n\n- `/automation create` builds a paused workflow with a keyword, member-join or one-time scheduled trigger.\n- `/automation test` previews without running; `/automation enable` explicitly approves; `/automation disable` pauses.\n- `/automation list` and `/automation history` show server-scoped workflows and execution outcomes.\n- The first release only sends plain messages to one configured channel. It does not execute code, assign roles or perform moderation actions.\n- Workflows are limited to 25 per server, have a 15-second per-workflow cooldown and a 100-run-per-hour server quota.\n\n### Community events
 
 - `/event create` publishes an event with RSVP buttons, capacity limits, waitlists and an optional reminder.
 - `/event list` shows upcoming events. Hosts and staff can use `/event cancel`; staff can use `/event attendance` to record attendance.

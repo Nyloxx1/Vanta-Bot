@@ -5,7 +5,8 @@ import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun } from './lib/store.js';
+import { matchesAutomationTrigger } from './lib/automation-system.js';
 import { getModuleForCommand, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
 import { checkCommandPermission, enforcePublicResponseChannels } from './lib/command-permissions.js';
@@ -68,6 +69,31 @@ async function sendLog(guild, payload) {
   if (!channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (channel?.isTextBased()) await channel.send(payload).catch((error) => logger.warn('Could not send log', { error: error.message }));
+}
+
+async function runAutomationWorkflow(workflow, client, sourceKey, trigger) {
+  const run = await beginAutomationRun(workflow.guildId, workflow.id, sourceKey, trigger);
+  if (!run) return;
+  try {
+    const guild = client.guilds.cache.get(workflow.guildId)
+      || await client.guilds.fetch(workflow.guildId).catch(() => null);
+    if (!guild) throw new Error('The workflow server is unavailable.');
+    const channel = await guild.channels.fetch(workflow.channelId).catch(() => null);
+    if (!channel?.isTextBased() || channel.guildId !== workflow.guildId) throw new Error('The configured channel is unavailable.');
+    const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+    if (!botMember || !channel.permissionsFor(botMember)?.has(['ViewChannel', 'SendMessages'])) {
+      throw new Error('VANTA no longer has permission to send messages in the configured channel.');
+    }
+    await channel.send({ content: workflow.message, allowedMentions: { parse: [] } });
+    await finishAutomationRun(workflow.guildId, workflow.id, run.id, 'success');
+  } catch (error) {
+    await finishAutomationRun(workflow.guildId, workflow.id, run.id, 'failed', error instanceof Error ? error.message : String(error));
+    logger.warn('Automation workflow execution failed', {
+      guildId: workflow.guildId,
+      workflowId: workflow.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 client.once(Events.ClientReady, (readyClient) => {
@@ -479,6 +505,28 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
   await sendLog(newMessage.guild, { content: `✏️ **Message edited** in <#${newMessage.channelId}> by <@${newMessage.author.id}>\nBefore: ${oldMessage.content.slice(0, 700)}\nAfter: ${newMessage.content.slice(0, 700)}` });
 });
 
+client.on(Events.MessageCreate, async (message) => {
+  if (!message.guild || message.author.bot || !message.content) return;
+  const workflows = getEnabledAutomationWorkflows(message.guild.id, 'keyword');
+  for (const workflow of workflows) {
+    if (!matchesAutomationTrigger(workflow, {
+      guildId: message.guild.id,
+      content: message.content,
+      authorId: message.author.id,
+    })) continue;
+    await runAutomationWorkflow(workflow, client, 'message:' + message.id, 'keyword');
+  }
+});
+
+client.on(Events.GuildMemberAdd, async (member) => {
+  if (!member.guild) return;
+  const workflows = getEnabledAutomationWorkflows(member.guild.id, 'member_join');
+  for (const workflow of workflows) {
+    if (!matchesAutomationTrigger(workflow, { guildId: member.guild.id, type: 'member_join' })) continue;
+    await runAutomationWorkflow(workflow, client, 'member:' + member.id + ':' + member.joinedTimestamp, 'member_join');
+  }
+});
+
 await loadStore();
 await loadCommands();
 let backgroundTaskRunning = false;
@@ -496,6 +544,11 @@ setInterval(async () => {
       allowedMentions: { users: event.attendees.slice(0, 100) },
     }).catch(() => null);
     if (sent) await markCommunityEventReminderSent(event.guildId, event.id);
+  }
+  for (const workflow of getDueAutomationWorkflows()) {
+    if (!isGuildModuleEnabled(workflow.guildId, 'automation')) continue;
+    if (!matchesAutomationTrigger(workflow, { guildId: workflow.guildId, type: 'scheduled', now: Date.now() })) continue;
+    await runAutomationWorkflow(workflow, client, 'scheduled:' + workflow.runAt, 'scheduled');
   }
   const completedEvents = await completeCommunityEvents();
   const eventCommand = client.commandHandlers.get('event');

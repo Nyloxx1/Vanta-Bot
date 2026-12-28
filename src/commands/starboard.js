@@ -23,6 +23,7 @@ export async function execute(interaction) {
     return interaction.reply({ content: 'You need Manage Server to configure the starboard.', ephemeral: true });
   }
   const action = interaction.options.getSubcommand();
+  const settings = getGuildSettings(interaction.guildId);
   if (action === 'status') {
     const excluded = settings.starboardExcludedChannelIds || [];
     return interaction.reply({ content: '⭐ **Starboard settings**\nChannel: ' + (settings.starboardChannelId ? '<#' + settings.starboardChannelId + '>' : 'Not configured') + '\nThreshold: **' + (settings.starboardThreshold || 3) + '**\nEmoji: ' + (settings.starboardEmoji || '⭐') + '\nExcluded channels: ' + (excluded.length ? excluded.map(id => '<#' + id + '>').join(', ') : 'None'), ephemeral: true });

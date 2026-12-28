@@ -4,7 +4,7 @@ import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
 import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } from './quest-system.js';
 import { validateReputationGive, getReputationCooldown, countReputation, buildReputationLeaderboard } from './reputation-system.js';
 import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_TIERS } from './season-system.js';
-import { validateTeamDetails, validateTournamentSize, buildTournamentBracket } from './gaming-system.js';
+import { validateTeamDetails, validateTournamentSize, buildTournamentBracket, reportMatchResult, confirmMatchResult } from './gaming-system.js';
 import { isLfgExpired } from './lfg.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
@@ -385,30 +385,26 @@ export async function reportTournamentResult(guildId, tournamentId, matchId, rep
   const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
   if (!tournament) return { error: 'not-found' };
   if (tournament.status !== 'in_progress') return { error: 'not-active' };
-  const match = tournament.matches.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
-  if (!match || ![match.player1, match.player2].includes(reporterId) || ![match.player1, match.player2].includes(winnerId)) return { error: 'invalid-match' };
-  if (match.winnerId) return { error: 'already-decided' };
-  if (match.pendingResult) return { error: 'pending-confirmation' };
-  match.pendingResult = { winnerId, reportedBy: reporterId, reportedAt: new Date().toISOString() };
-  await saveStore(); return { match: { ...match, pendingResult: { ...match.pendingResult } } };
+  const result = reportMatchResult(tournament.matches, matchId, reporterId, winnerId);
+  if (result.error) return result;
+  tournament.matches = result.matches;
+  await saveStore();
+  return { match: result.match };
 }
 export async function confirmTournamentResult(guildId, tournamentId, matchId, confirmerId) {
   const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());
   if (!tournament) return { error: 'not-found' };
-  const match = tournament.matches.find(item => item.id.toLowerCase() === String(matchId).toLowerCase());
-  if (!match?.pendingResult) return { error: 'no-pending-result' };
-  const pending = match.pendingResult;
-  const opponent = [match.player1, match.player2].find(id => id && id !== pending.reportedBy);
-  if (confirmerId !== opponent) return { error: 'not-opponent' };
-  match.winnerId = pending.winnerId; match.pendingResult = null;
-  const nextRound = tournament.matches.find(item => item.round === match.round + 1 && item.index === Math.ceil(match.index / 2));
-  if (nextRound) {
-    if (match.index % 2 === 1) nextRound.player1 = match.winnerId;
-    else nextRound.player2 = match.winnerId;
-  } else {
-    tournament.status = 'completed'; tournament.winnerId = match.winnerId; tournament.completedAt = new Date().toISOString();
+  if (tournament.status !== 'in_progress') return { error: 'not-active' };
+  const result = confirmMatchResult(tournament.matches, matchId, confirmerId);
+  if (result.error) return result;
+  tournament.matches = result.matches;
+  if (result.completed) {
+    tournament.status = 'completed';
+    tournament.winnerId = result.winnerId;
+    tournament.completedAt = new Date().toISOString();
   }
-  await saveStore(); return { tournament: getTournament(guildId, tournamentId), winnerId: match.winnerId };
+  await saveStore();
+  return { tournament: getTournament(guildId, tournamentId), winnerId: result.winnerId };
 }
 export async function cancelTournament(guildId, tournamentId, actorId, canModerate = false) {
   const tournament = state.tournaments.find(item => item.guildId === guildId && item.id.toLowerCase() === String(tournamentId).toLowerCase());

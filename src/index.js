@@ -5,8 +5,9 @@ import { matchesBlockedWord } from './lib/automod.js';
 import { isYoungAccount } from './lib/channel-tools.js';
 import { isThreatMonitorEnabledFor, formatThreatAlert } from './lib/threat-monitor.js';
 import { logger } from './logger.js';
-import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun } from './lib/store.js';
+import { loadStore, getGuildSettings, addCase, addXp, getDueReminders, removeReminder, getGiveaways, endGiveaway, getBirthdaysToday, hasBirthdayAnnounced, markBirthdayAnnounced, updateGuildSettings, isGuildModuleEnabled, getStarboardEntry, saveStarboardEntry, removeStarboardEntry, recordQuestProgress, getDueCommunityEventReminders, markCommunityEventReminderSent, completeCommunityEvents, getEnabledAutomationWorkflows, getDueAutomationWorkflows, beginAutomationRun, finishAutomationRun, getInviteTrackingSettings, recordInviteJoin } from './lib/store.js';
 import { matchesAutomationTrigger } from './lib/automation-system.js';
+import { normalizeInviteSnapshot, detectUsedInvite } from './lib/invite-tracking.js';
 import { recordGuildActivity, purgeExpiredGuildAnalytics } from './lib/store.js';
 import { getModuleForCommand, getModule, isAlwaysEnabled } from './core/module-registry/registry.js';
 import { GROUPED_COMMAND_NAMES } from './lib/command-groups.js';
@@ -19,9 +20,11 @@ const client = new Client({ intents: [
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildVoiceStates,
   GatewayIntentBits.GuildModeration,
+  GatewayIntentBits.GuildInvites,
   GatewayIntentBits.GuildMessageReactions,
 ], partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User] });
 client.commands = new Collection();
+client.inviteCache = new Map();
 client.commandHandlers = new Collection();
 const recentMessages = new Map();
 const xpCooldown = new Map();

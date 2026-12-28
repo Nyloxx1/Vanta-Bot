@@ -18,9 +18,9 @@ import { softDeleteModeratorNote } from './moderation-records.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], customCommands: [], marketplaceListings: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], scrims: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], memberMilestones: [], socialPosts: [], socialReports: [], customCommands: [], marketplaceListings: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], achievementStats: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {}, teams: [], tournaments: [], scrims: [], communityEvents: [], automationWorkflows: [], automationRuns: [], inviteTracking: {}, aiUsage: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'marketplaceListings', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'memberMilestones', 'socialPosts', 'socialReports', 'customCommands', 'marketplaceListings', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'achievementStats', 'seasons', 'seasonalXp', 'seasonalClaims', 'teams', 'tournaments', 'scrims', 'communityEvents', 'automationWorkflows', 'automationRuns', 'inviteTracking', 'aiUsage'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -919,7 +919,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, starboardExcludedChannelIds: [], applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
+    welcomeMessage: 'Welcome {user} to **{server}**!', aiEnabled: false, aiKnowledge: '', memberMilestonesChannelId: null, socialChannelId: null, starboardExcludedChannelIds: [], applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {
@@ -1603,6 +1603,26 @@ export async function setGuildModuleEnabled(guildId, moduleId, enabled) {
   return enabled;
 }
 
+
+export async function consumeAIQuota(guildId, userId, now = Date.now()) {
+  if (!guildId || !userId || !Number.isFinite(now)) return { ok: false, reason: 'invalid' };
+  const day = getUtcDay(now);
+  const cutoff = getUtcDay(now - 7 * 86400000);
+  for (const key of Object.keys(state.aiUsage)) {
+    const keyDay = key.slice(key.lastIndexOf(':') + 1);
+    if (keyDay < cutoff) delete state.aiUsage[key];
+  }
+  const key = guildId + ':' + day;
+  state.aiUsage[key] ??= { total: 0, users: {} };
+  const usage = state.aiUsage[key];
+  usage.users ??= {};
+  if (usage.total >= 20) return { ok: false, reason: 'guild-limit', remaining: 0 };
+  if ((usage.users[userId] || 0) >= 5) return { ok: false, reason: 'user-limit', remaining: 0 };
+  usage.total += 1;
+  usage.users[userId] = (usage.users[userId] || 0) + 1;
+  await saveStore();
+  return { ok: true, remaining: Math.min(20 - usage.total, 5 - usage.users[userId]) };
+}
 
 export function recordGuildActivity(guildId, kind, timestamp = Date.now()) {
   if (!db) throw new Error('VANTA database has not been initialized.');

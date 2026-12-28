@@ -14,9 +14,9 @@ export function classifyThreatAuditAction(action) {
   return actionTypes.get(action) ?? null;
 }
 
-export function isThreatMonitorEnabledFor(settings, action) {
+export function isThreatMonitorEnabledFor(settings, action, actorRoleIds = []) {
   if (!settings || settings.enabled !== true || settings.alertOnly !== true) return false;
-  const category = classifyThreatAuditAction(action);
+  if (Array.isArray(settings.bypassRoleIds) && settings.bypassRoleIds.some(roleId => actorRoleIds.includes(roleId))) return false;\n  const category = classifyThreatAuditAction(action);
   if (!category) return false;
   if (category === 'role-change') return settings.roleChanges === true;
   if (category === 'webhook-change') return settings.webhookChanges === true;

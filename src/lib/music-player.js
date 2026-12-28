@@ -101,6 +101,9 @@ async function ensureVoiceSession(interaction) {
   const permissions = botMember ? voiceChannel.permissionsFor(botMember) : null;
   if (!permissions?.has(['Connect', 'Speak'])) throw new Error('I need Connect and Speak permissions in your voice channel.');
   const session = getOrCreateSession(interaction.guildId);
+  if ((session.current || session.starting) && session.connection?.joinConfig?.channelId && session.connection.joinConfig.channelId !== voiceChannel.id) {
+    throw new Error('VANTA Music is already active in another voice channel. Join that channel first.');
+  }
   const connection = joinVoiceChannel({ channelId: voiceChannel.id, guildId: interaction.guildId, adapterCreator: interaction.guild.voiceAdapterCreator, selfDeaf: true });
   session.connection = connection;
   connection.subscribe(session.player);
@@ -177,6 +180,7 @@ async function playNext(guildId, session) {
 export async function enqueueTrack(interaction, track) {
   const session = await ensureVoiceSession(interaction);
   session.textChannel = interaction.channel;
+  if (session.queue.length >= 50) throw new Error('The music queue is full (50 upcoming tracks).');
   session.queue.push(track);
   const position = session.queue.length + (session.current ? 1 : 0);
   if (!session.current) await playNext(interaction.guildId, session);

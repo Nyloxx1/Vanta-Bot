@@ -665,3 +665,11 @@ Remaining Stage 16 work: add a richer appeal-to-case review workflow, modmail op
 - Match results require the reporting captain and confirmation from the opposing captain; unconfirmed reports never complete a scrim.
 - Teams are prevented from accepting multiple active scrims simultaneously. Data is guild-scoped and persistent.
 - Added tests for ownership, acceptance, opponent confirmation and guild isolation. See `docs/SCRIMS.md`.
+
+
+## Stage 19 — Server operations (custom command builder slice)
+
+- Added `/customcommand create/list/delete` and text-only `!name` execution.
+- Supports only `{user}`, `{username}`, `{server}`, `{channel}` and `{member_count}` placeholders.
+- Enforces 25 commands per guild, 1,800-character responses, Manage Server configuration permissions and suppressed mentions.
+- Arbitrary code execution, shell commands, role changes and eval are not supported. Added tests and `docs/CUSTOM_COMMANDS.md`.

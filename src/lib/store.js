@@ -356,7 +356,7 @@ export function getTournament(guildId, tournamentId) {
   return item ? { ...item, participants: [...item.participants], matches: item.matches.map(match => ({ ...match, pendingResult: match.pendingResult ? { ...match.pendingResult } : null })) } : null;
 }
 export async function createTournament(entry) {
-  if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 60 || typeof entry.game !== 'string' || entry.game.trim().length < 2 || entry.game.trim().length > 40 || ![4, 8, 16].includes(entry.size)) throw new Error('Tournament details are invalid. Choose 4, 8 or 16 players.');
+  if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 60 || typeof entry.game !== 'string' || entry.game.trim().length < 2 || entry.game.trim().length > 40 || !validateTournamentSize(entry.size)) throw new Error('Tournament details are invalid. Choose 4, 8 or 16 players.');
   const tournament = { id: 'CUP-' + crypto.randomUUID().slice(0, 6).toUpperCase(), guildId: entry.guildId, ownerId: entry.ownerId, name: entry.name.trim(), game: entry.game.trim(), size: entry.size, participants: [], matches: [], status: 'registration', createdAt: new Date().toISOString() };
   state.tournaments.push(tournament); await saveStore(); return { ...tournament, participants: [], matches: [] };
 }

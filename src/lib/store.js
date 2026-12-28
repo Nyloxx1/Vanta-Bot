@@ -735,7 +735,7 @@ export function getGuildSettings(guildId) {
     tempVoiceJoinChannelId: null, tempVoiceCategoryId: null, tempVoicePrefix: '➕・',
     tempVoiceChannelIds: [], pendingPermissionPlan: null, permissionPlanCreatedAt: null,
     lastPermissionSnapshot: null, permissionAppliedAt: null,
-    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
+    welcomeMessage: 'Welcome {user} to **{server}**!', memberMilestonesChannelId: null, socialChannelId: null, starboardExcludedChannelIds: [], applicationReviewChannelId:null, communityStaffRoleId:null, applicationApprovedRoleId:null, confessionReviewChannelId:null, confessionChannelId:null,
   };
   const existing = state.settings[guildId] ?? {};
   state.settings[guildId] = {

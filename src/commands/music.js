@@ -56,6 +56,14 @@ export async function execute(interaction) {
     } catch (error) { return interaction.editReply({ content: '❌ ' + error.message }); }
   }
   const session = getMusicSession(interaction.guildId);
+  const playbackControls = new Set(['skip', 'pause', 'resume', 'stop', 'shuffle', 'repeat', 'leave']);
+  if (session && playbackControls.has(sub)) {
+    const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    const activeVoiceChannelId = session.connection?.joinConfig?.channelId;
+    if (!member?.voice?.channel || member.voice.channel.id !== activeVoiceChannelId) {
+      return interaction.reply({ content: 'Join VANTA Music in the same voice channel to control its playback.', ephemeral: true });
+    }
+  }
   if (sub === 'queue') {
     if (!session?.current && !session?.queue.length) return interaction.reply({ content: 'The music queue is empty.', ephemeral: true });
     const upcoming = session.queue.slice(0, 10);

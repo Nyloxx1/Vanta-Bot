@@ -5,7 +5,7 @@ VANTA is configured from Discord; no website or dashboard is required.
 ## Commands
 
 - `/vanta overview` — enabled module and command summary.
-- `/vanta setup` — guided checklist of common server configuration.
+- `/vanta setup` — interactive setup wizard for welcome/log channels, verification, applications, confessions and community destinations.
 - `/vanta panel` — interactive module and settings browser.
 - `/vanta modules` — current module states.
 - `/vanta settings module:<module>` — read a module's registered settings.
@@ -29,7 +29,11 @@ Every setting definition includes its path, type, default, and validation metada
 
 Configuration changes are stored with guild, module, setting key, actor, previous value, new value and timestamp. Only registered setting keys can be changed. Cross-field XP bounds are validated before saving. The existing history command displays the most recent changes for the current guild only.
 
-The setup checklist is read-only; opening it does not change server configuration. The verification permission wizard remains a separate, explicit workflow.
+The setup wizard is interactive. It shows a live checklist and progress count, then opens Discord-native channel or role pickers for each item. A setting is changed only after an administrator selects a value; each saved change is validated for server ownership, bot channel access or role hierarchy and recorded in configuration history. The separate `/configure setup` verification permission wizard remains available.
+
+`/vanta diagnose` reports database connectivity and SQLite integrity, gateway latency, enabled-module count, how many modules currently expose registered settings, setup completion and the bot's basic channel permissions.
+
+The shared settings schema now includes the alert-only threat-monitor switches and the channel/role destinations used by verification, applications and anonymous confessions. New controls should continue to use this schema rather than adding bespoke configuration handlers.
 
 
 ## Portable configuration backups

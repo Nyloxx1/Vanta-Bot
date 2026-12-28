@@ -11,9 +11,9 @@ import { runMigrations } from '../infrastructure/database/migrate.js';
 const legacyFile = process.env.LEGACY_STORE_PATH || fileURLToPath(new URL('../../data/store.json', import.meta.url));
 const emptyState = () => ({
   warnings: {}, cases: [], settings: {}, economy: {}, xp: {},
-  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, seasons: {}, seasonalXp: {}, seasonalClaims: {},
+  reminders: [], giveaways: [], birthdays: {}, birthdayAnnouncements: {}, appeals: [], lfgPosts: [], auditEvents: [], moderatorNotes: [], modmailThreads: [], applications: [], confessions: [], starboardEntries: [], profiles: {}, economyLedger: [], questProgress: {}, reputationEntries: [], reputationPrivacy: {}, reputationModerationLog: [], seasons: {}, seasonalXp: {}, seasonalClaims: {},
 });
-const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'seasons', 'seasonalXp', 'seasonalClaims'];
+const collectionNames = ['warnings', 'cases', 'settings', 'economy', 'xp', 'reminders', 'giveaways', 'birthdays', 'birthdayAnnouncements', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'profiles', 'economyLedger', 'questProgress', 'reputationEntries', 'reputationPrivacy', 'reputationModerationLog', 'seasons', 'seasonalXp', 'seasonalClaims'];
 let state = emptyState();
 let db;
 let writeQueue = Promise.resolve();
@@ -24,7 +24,7 @@ function normalizeState(loaded) {
   }
   const normalized = { ...emptyState(), ...loaded };
   for (const key of collectionNames) {
-    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries'].includes(key);
+    const expectedArray = ['cases', 'reminders', 'giveaways', 'appeals', 'lfgPosts', 'auditEvents', 'moderatorNotes', 'modmailThreads', 'applications', 'confessions', 'starboardEntries', 'economyLedger', 'reputationEntries', 'reputationModerationLog'].includes(key);
     if (normalized[key] === null || typeof normalized[key] !== 'object' || Array.isArray(normalized[key]) !== expectedArray) {
       normalized[key] = expectedArray ? [] : {};
     }
@@ -547,9 +547,30 @@ export async function giveReputation({ guildId, giverId, targetId, reason, now =
   if (getReputationPrivacy(guildId, targetId) === 'private') return { ok: false, reason: 'private' };
   const cooldown = getReputationCooldown(state.reputationEntries.filter(item => item.guildId === guildId), giverId, targetId, now);
   if (!cooldown.allowed) return { ok: false, reason: 'cooldown', remaining: cooldown.remaining };
+  entry.id = 'REP-' + crypto.randomUUID().slice(0, 8).toUpperCase();
   state.reputationEntries.push(entry);
   await saveStore();
   return { ok: true, reputation: getReputation(guildId, targetId), entry: { ...entry } };
+}
+
+
+export function getReputationEntries(guildId, targetId, limit = 10) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 25) throw new Error('Limit must be between 1 and 25.');
+  return state.reputationEntries.filter(entry => entry.guildId === guildId && (!targetId || entry.targetId === targetId))
+    .slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map(entry => ({ ...entry }));
+}
+
+export async function removeReputationEntry(guildId, entryId, moderatorId, moderationReason) {
+  if (!guildId || !entryId || !moderatorId || typeof moderationReason !== 'string' || moderationReason.trim().length < 3 || moderationReason.trim().length > 300) {
+    throw new Error('A moderation removal needs an entry, moderator and a 3–300 character reason.');
+  }
+  const index = state.reputationEntries.findIndex(entry => entry.guildId === guildId && entry.id?.toLowerCase() === entryId.toLowerCase());
+  if (index < 0) return { ok: false, reason: 'not-found' };
+  const [entry] = state.reputationEntries.splice(index, 1);
+  state.reputationModerationLog ??= [];
+  state.reputationModerationLog.push({ guildId, entryId: entry.id, targetId: entry.targetId, giverId: entry.giverId, moderatorId, reason: moderationReason.trim(), removedAt: new Date().toISOString() });
+  await saveStore();
+  return { ok: true, entry: { ...entry } };
 }
 
 export function getReputationLeaderboard(guildId, limit = 10) {

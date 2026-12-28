@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
-import { giveReputation, getReputation, getReputationPrivacy, setReputationPrivacy, getReputationLeaderboard } from '../lib/store.js';
+import { giveReputation, getReputation, getReputationPrivacy, setReputationPrivacy, getReputationLeaderboard, getReputationEntries, removeReputationEntry } from '../lib/store.js';
 
 export const data = new SlashCommandBuilder()
   .setName('reputation')
@@ -10,6 +10,11 @@ export const data = new SlashCommandBuilder()
   .addSubcommand(sub => sub.setName('view').setDescription('View a member reputation score.')
     .addUserOption(option => option.setName('member').setDescription('Member to view')))
   .addSubcommand(sub => sub.setName('leaderboard').setDescription('Show the server reputation leaderboard.'))
+  .addSubcommand(sub => sub.setName('review').setDescription('Staff: review recent reputation endorsements.')
+    .addUserOption(option => option.setName('member').setDescription('Filter by member')))
+  .addSubcommand(sub => sub.setName('remove').setDescription('Staff: remove an abusive or invalid endorsement.')
+    .addStringOption(option => option.setName('entry_id').setDescription('Entry ID from reputation review').setRequired(true).setMaxLength(20))
+    .addStringOption(option => option.setName('reason').setDescription('Reason for moderation').setRequired(true).setMinLength(3).setMaxLength(300)))
   .addSubcommand(sub => sub.setName('privacy').setDescription('Choose whether your reputation appears publicly.')
     .addStringOption(option => option.setName('visibility').setDescription('Reputation visibility').setRequired(true)
       .addChoices({ name: 'Public', value: 'public' }, { name: 'Private', value: 'private' })));
@@ -26,6 +31,25 @@ function formatDuration(milliseconds) {
 export async function execute(interaction) {
   if (!interaction.guild) return interaction.reply({ content: 'Reputation is available inside servers.', ephemeral: true });
   const sub = interaction.options.getSubcommand();
+  if (sub === 'review' || sub === 'remove') {
+    if (!interaction.memberPermissions?.has('ManageMessages')) return interaction.reply({ content: 'You need Manage Messages to moderate reputation entries.', ephemeral: true });
+    if (sub === 'review') {
+      const target = interaction.options.getUser('member');
+      const entries = getReputationEntries(interaction.guildId, target?.id, 10);
+      if (!entries.length) return interaction.reply({ content: 'No reputation endorsements found.', ephemeral: true });
+      const lines = await Promise.all(entries.map(async entry => {
+        const [giver, recipient] = await Promise.all([
+          interaction.guild.members.fetch(entry.giverId).catch(() => null),
+          interaction.guild.members.fetch(entry.targetId).catch(() => null),
+        ]);
+        return '**' + entry.id + '** — ' + safeText(giver?.displayName || 'Former member') + ' → ' + safeText(recipient?.displayName || 'Former member') + '\\n' + safeText(entry.reason);
+      }));
+      return interaction.reply({ content: '**Recent reputation endorsements**\\n' + lines.join('\\n\\n'), ephemeral: true, allowedMentions: { parse: [] } });
+    }
+    const result = await removeReputationEntry(interaction.guildId, interaction.options.getString('entry_id'), interaction.user.id, interaction.options.getString('reason'));
+    if (!result.ok) return interaction.reply({ content: 'That reputation entry was not found. Use /reputation review to get a valid ID.', ephemeral: true });
+    return interaction.reply({ content: '🛡️ Removed **' + result.entry.id + '**. The moderation action and reason have been recorded.', ephemeral: true });
+  }
   if (sub === 'give') {
     const target = interaction.options.getUser('member');
     const reason = interaction.options.getString('reason');

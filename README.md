@@ -28,7 +28,7 @@ VANTA uses grouped slash commands so related actions are kept under one root com
 - `/community announce`, `birthday`, `remind`, `suggest`, `poll`, `giveaway`
 - `/levels rank`, `leaderboard`
 - `/economy balance`, `daily`, `work`, `pay`, `shop`, `buy`, `inventory`, `pet`, `history`
-- `/reputation give`, `view`, `leaderboard`, `privacy`
+- `/reputation give`, `view`, `leaderboard`, `privacy`, plus staff-only `review` and `remove` moderation tools
 - `/fun coinflip`, `dice`, `choose`, `rps`, `say`, `avatar`, `userinfo`, `embedbuilder`
 - `/ticket open`, `/ticket close`
 

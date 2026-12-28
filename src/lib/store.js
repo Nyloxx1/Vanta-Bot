@@ -4,6 +4,7 @@ import { createLedgerEntry, getLedgerHistory } from './economy-ledger.js';
 import { QUESTS, getQuestPeriodKey, questProgressKey, advanceQuestProgress } from './quest-system.js';
 import { validateReputationGive, getReputationCooldown, countReputation, buildReputationLeaderboard } from './reputation-system.js';
 import { validateSeason, isSeasonActive, buildSeasonLeaderboard, SEASON_REWARD_TIERS } from './season-system.js';
+import { validateTeamDetails, validateTournamentSize, buildTournamentBracket } from './gaming-system.js';
 import { fileURLToPath } from 'node:url';
 import { getDatabase } from '../infrastructure/database/connection.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
@@ -313,7 +314,7 @@ export function getMemberTeam(guildId, userId) {
   return team ? { ...team, members: [...team.members] } : null;
 }
 export async function createTeam(entry) {
-  if (!entry?.guildId || !entry?.ownerId || typeof entry.name !== 'string' || entry.name.trim().length < 3 || entry.name.trim().length > 32 || typeof entry.tag !== 'string' || !/^[A-Za-z0-9]{2,5}$/.test(entry.tag) || !Number.isInteger(entry.maxMembers) || entry.maxMembers < 2 || entry.maxMembers > 20) throw new Error('Team details are invalid.');
+  if (!entry?.guildId || !entry?.ownerId || !validateTeamDetails(entry.name, entry.tag, entry.maxMembers)) throw new Error('Team details are invalid.');
   if (getMemberTeam(entry.guildId, entry.ownerId)) return { error: 'already-in-team' };
   if (state.teams.some(team => team.guildId === entry.guildId && team.status === 'active' && (team.name.toLowerCase() === entry.name.trim().toLowerCase() || team.tag.toLowerCase() === entry.tag.toLowerCase()))) return { error: 'name-or-tag-taken' };
   const team = { id: 'TEAM-' + crypto.randomUUID().slice(0, 6).toUpperCase(), guildId: entry.guildId, ownerId: entry.ownerId, name: entry.name.trim(), tag: entry.tag.toUpperCase(), maxMembers: entry.maxMembers, description: typeof entry.description === 'string' ? entry.description.trim().slice(0, 200) : '', members: [entry.ownerId], status: 'active', createdAt: new Date().toISOString() };
@@ -367,14 +368,7 @@ export async function joinTournament(guildId, tournamentId, userId) {
   if (tournament.participants.length >= tournament.size) return { error: 'full' };
   tournament.participants.push(userId);
   if (tournament.participants.length === tournament.size) {
-    const rounds = Math.log2(tournament.size);
-    for (let round = 1; round <= rounds; round++) {
-      const count = tournament.size / (2 ** round);
-      for (let index = 0; index < count; index++) {
-        const previous = round === 1 ? null : tournament.matches.find(match => match.round === round - 1 && Math.floor((match.index - 1) / 2) === index);
-        tournament.matches.push({ id: 'R' + round + '-M' + (index + 1), round, index: index + 1, player1: round === 1 ? tournament.participants[index * 2] : null, player2: round === 1 ? tournament.participants[index * 2 + 1] : null, winnerId: null, pendingResult: null });
-      }
-    }
+    tournament.matches = buildTournamentBracket(tournament.id, tournament.participants);
     tournament.status = 'in_progress';
   }
   await saveStore(); return { tournament: getTournament(guildId, tournamentId) };
